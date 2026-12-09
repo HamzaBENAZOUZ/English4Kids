@@ -18,6 +18,7 @@ async function rpc(fn, args) {
 }
 
 export function playerKey() { return localStorage.getItem(LS.key); }
+export function friends() { try { return JSON.parse(localStorage.getItem("e4k_friends")) || []; } catch { return []; } }
 export function playerName() { return localStorage.getItem(LS.name) || "Player 1"; }
 
 // Lit le code joueur dans l'URL (?k=...) la première fois, puis le garde sur l'appareil.
@@ -41,8 +42,11 @@ export function setPlayerKey(k) {
 export async function loadPlayer() {
   const k = playerKey(); if (!k) return null;
   try {
-    const rows = await rpc("e4k_get_learner", { p_key: k });
-    if (rows && rows[0]) localStorage.setItem(LS.name, rows[0].name);
+    const rows = await rpc("e4k_get_learner_v2", { p_key: k });
+    if (rows && rows[0]) {
+      localStorage.setItem(LS.name, rows[0].name);
+      localStorage.setItem("e4k_friends", JSON.stringify(rows[0].friends || []));
+    }
   } catch (e) { /* hors ligne : on garde le prénom en cache */ }
   return playerName();
 }
