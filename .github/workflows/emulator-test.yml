@@ -1,5 +1,9 @@
 name: Emulator smoke test
-on: workflow_dispatch
+on:
+  workflow_dispatch:
+  workflow_run:
+    workflows: ["Build native Android app (Capacitor)"]
+    types: [completed]
 jobs:
   test:
     runs-on: ubuntu-latest
@@ -26,7 +30,7 @@ jobs:
             sleep 25
             adb exec-out screencap -p > shot1.png
             adb shell dumpsys activity top | grep -iE "ACTIVITY|mResumed" | head -5 || true
-            adb logcat -d | grep -iE "Capacitor|chromium|Console|AndroidRuntime|FATAL|englishfighter|WebView" | tail -150
+            adb logcat -d | grep -E "Capacitor|Console|E4K|AndroidRuntime|FATAL" | grep -v "cr_AwContents" | tail -150
             adb exec-out uiautomator dump /dev/tty | head -c 3000 || true
       - name: Publish screenshot
         if: always()

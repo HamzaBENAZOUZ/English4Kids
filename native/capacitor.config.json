@@ -2,5 +2,6 @@
   "appId": "io.github.hamzabenazouz.englishfighter.app",
   "appName": "English Fighter",
   "webDir": "www",
+  "loggingBehavior": "production",
   "android": { "backgroundColor": "#14062b" }
 }
