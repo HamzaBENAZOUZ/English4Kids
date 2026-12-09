@@ -6,7 +6,7 @@ import * as FX from "./fx.js";
 
 const $app = document.getElementById("app");
 // Version de l'app web : à changer en même temps que version.json à chaque mise en ligne.
-const WEB_VERSION = "2026.12.09-5";
+const WEB_VERSION = "2026.12.09-6";
 const APK_RELEASE_API = "https://api.github.com/repos/HamzaBENAZOUZ/English4Kids/releases/tags/apk-latest";
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const dayOf = n => DAYS[n - 1];
@@ -738,6 +738,13 @@ function parentScreen() {
       <button class="btn" id="p-savekey">Enregistrer le code</button>
       ${link ? `<p class="hint">Lien à ouvrir sur un autre appareil pour retrouver la progression : <br><code>${esc(link)}</code></p>` : ""}
       <p class="hint">Envois en attente : ${DB.pendingCount()} · <button class="mini" id="p-sync">🔄 Synchroniser</button></p></div>
+    ${key ? `<div class="card"><h3>🔐 Compte</h3>
+      <p>Identifiant : <b id="p-acct">${esc(localStorage.getItem("e4k_account") || "aucun")}</b></p>
+      <label>Identifiant<input id="p-user" autocapitalize="none" value="${esc(localStorage.getItem("e4k_account") || "")}"></label>
+      <label>Nouveau mot de passe<input id="p-pass" type="password" autocomplete="new-password" minlength="6"></label>
+      <button class="btn" id="p-setpass">💾 Enregistrer l'identifiant et le mot de passe</button> <span id="p-passres"></span>
+      <p><button class="btn" id="p-logout">🚪 Se déconnecter</button></p>
+      <p class="hint">Avec cet identifiant, tu retrouves la progression, les vidéos, les noms et les photos sur n'importe quel appareil.</p></div>` : ""}
     <div class="card"><h3>🎬 Vidéos du round « Écoute » (une par jour)</h3>
       <p class="hint">Pour chaque jour : collez le lien YouTube (lecture en ligne dans l'app, sous-titres anglais forcés) et/ou importez le fichier vidéo + ses sous-titres anglais (.srt ou .vtt) pour la lecture <b>hors connexion</b>, dans le lecteur de l'app.</p>
       ${DAYS.map(d => `<div class="vday"><b>Jour ${d.day} · ${esc(d.titleFr)}</b>
@@ -832,6 +839,16 @@ function parentScreen() {
   };
   const lt = document.getElementById("p-lt"); lt.value = libreTubePkg(); lt.onchange = () => localStorage.setItem("e4k_lt_pkg", lt.value);
   const acc = document.getElementById("p-accent"); acc.value = S.getAccent(); acc.onchange = () => S.setAccent(acc.value);
+  const sp = document.getElementById("p-setpass");
+  if (sp) {
+    sp.onclick = async () => {
+      const r = document.getElementById("p-passres");
+      try { const ok = await DB.setPassword(document.getElementById("p-user").value, document.getElementById("p-pass").value); r.textContent = ok ? "✅ enregistré" : "❌ code joueur inconnu"; if (ok) document.getElementById("p-acct").textContent = localStorage.getItem("e4k_account"); }
+      catch (e) { r.textContent = "❌ identifiant déjà pris ou mot de passe trop court (6 min.)"; }
+    };
+    document.getElementById("p-logout").onclick = () => { DB.logout(); location.hash = "#/login"; };
+    DB.accountName().then(u => { const el = document.getElementById("p-acct"); if (u && el) { el.textContent = u; document.getElementById("p-user").value = u; } });
+  }
   document.getElementById("p-savekey").onclick = async () => {
     if (!DB.setPlayerKey(document.getElementById("p-key").value)) return FX.flash("CODE ?", "bad");
     await DB.loadPlayer(); personalize(DB.friends()); await DB.loadVideos(); await DB.syncDown();
@@ -844,10 +861,48 @@ function parentScreen() {
   };
 }
 
+
+// ---------- Connexion ----------
+function loginScreen(mode = "login") {
+  current = null;
+  const su = mode === "signup";
+  $app.innerHTML = `<div class="screen login">
+    <h1 class="logo">ENGLISH<br>FIGHTER</h1>
+    <div class="card login-card"><h2>${su ? "NEW FIGHTER" : "PLAYER LOGIN"}</h2>
+      <form id="l-form" autocomplete="on">
+        ${su ? `<label>Prénom du joueur<input id="l-name" autocomplete="given-name" required></label>` : ""}
+        <label>Identifiant<input id="l-user" autocomplete="username" autocapitalize="none" spellcheck="false" required pattern="[A-Za-z0-9._\\-]{3,30}"></label>
+        <label>Mot de passe<input id="l-pass" type="password" autocomplete="${su ? "new-password" : "current-password"}" required minlength="6"></label>
+        <button class="btn big" type="submit">${su ? "🥊 Créer le compte" : "▶ PRESS START"}</button>
+        <p id="l-err" class="warn"></p>
+      </form>
+      <p class="hint">${su ? `Déjà un compte ? <a href="#/login">Se connecter</a>` : `Pas encore de compte ? <a href="#/signup">Créer un compte</a>`}</p>
+    </div></div>`;
+  document.getElementById("l-form").onsubmit = async ev => {
+    ev.preventDefault();
+    const user = document.getElementById("l-user").value, pass = document.getElementById("l-pass").value, err = document.getElementById("l-err");
+    err.textContent = "…";
+    try {
+      const ok = su ? await DB.signup(user, pass, document.getElementById("l-name").value) : await DB.login(user, pass);
+      if (!ok) { err.textContent = "Identifiant ou mot de passe incorrect."; FX.sfx("miss"); return; }
+    } catch (e) {
+      const m = String(e.message || e);
+      err.textContent = m.includes("400") || m.includes("P0001") ? (su ? "Identifiant déjà pris ou mot de passe trop court (6 caractères minimum)." : "Trop d'essais : réessaie dans 10 minutes.") : "Pas de connexion internet.";
+      return;
+    }
+    FX.flash("READY? FIGHT!", "good");
+    await DB.loadPlayer(); personalize(DB.friends()); await DB.loadVideos(); await DB.syncDown();
+    await syncFighters().catch(() => {});
+    location.hash = "#/"; route();
+  };
+}
+
 // ---------- Routeur ----------
 function route() {
   S.stopSpeaking(); clearInterval(timerInt);
   const parts = location.hash.replace(/^#\/?/, "").split("/").filter(Boolean);
+  if (parts[0] === "signup") return loginScreen("signup");
+  if (parts[0] === "login" || (!DB.playerKey() && parts[0] !== "parent")) return loginScreen();
   if (parts[0] === "day" && +parts[1] >= 1 && +parts[1] <= 8) return parts[2] === "video" ? videoScreen(+parts[1]) : parts[2] ? actScreen(+parts[1], parts[2]) : dayScreen(+parts[1]);
   if (parts[0] === "parent") return parentScreen();
   if (parts[0] === "names") return namesScreen();

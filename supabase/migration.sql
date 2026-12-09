@@ -76,3 +76,7 @@ create table if not exists public.e4k_videos (
 );
 alter table public.e4k_videos enable row level security;
 -- fonctions e4k_get_videos(p_key) et e4k_set_video(p_key, p_day, p_url) : voir l'historique des migrations Supabase.
+
+-- Comptes (identifiant + mot de passe bcrypt), tables préfixées fighter_
+-- fighter_accounts(username, pass_hash, learner_key → e4k_learners.key, failed, locked_until)
+-- RPC : fighter_login, fighter_signup, fighter_set_password, fighter_account_name (security definer, verrou 10 min après 5 échecs)
