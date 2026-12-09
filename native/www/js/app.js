@@ -1,0 +1,801 @@
+import { DAYS, PLAN, personalize, NAMES } from "./content.js";
+import * as PH from "./phoneme.js";
+import * as S from "./speech.js";
+import * as DB from "./db.js";
+import * as FX from "./fx.js";
+
+const $app = document.getElementById("app");
+// Version de l'app web : à changer en même temps que version.json à chaque mise en ligne.
+const WEB_VERSION = "2026.12.09-2";
+const APK_RELEASE_API = "https://api.github.com/repos/HamzaBENAZOUZ/English4Kids/releases/tags/apk-latest";
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const dayOf = n => DAYS[n - 1];
+
+// ---------- Noms personnalisables (stockés sur l'appareil) ----------
+function customNames() { try { return JSON.parse(localStorage.getItem("e4k_names")) || {}; } catch { return {}; } }
+function fighterName() { return customNames().fighter || DB.playerName(); }
+function bossName(d) { return customNames()["boss" + d.day] || d.boss.name; }
+// Photos personnalisées (chargées au démarrage) : clé "fighter" ou "boss1".."boss8"
+const PHOTOS = {};
+async function loadPhotos() {
+  for (const k of ["fighter", ...DAYS.map(d => "boss" + d.day)]) {
+    const b = await FX.getPhoto(k);
+    if (PHOTOS[k]) URL.revokeObjectURL(PHOTOS[k]);
+    if (b) PHOTOS[k] = URL.createObjectURL(b); else delete PHOTOS[k];
+  }
+}
+function avatar(key, emoji) {
+  if (PHOTOS[key]) return `<img class="avatar" src="${PHOTOS[key]}" alt="">`;
+  return esc(customNames()["emoji_" + key] || emoji);
+}
+
+// ---------- Score d'un stage ----------
+const GROUPS = [
+  { id: "word", label: "Sound training" }, { id: "ear", label: "Ear battle" }, { id: "pair", label: "Mouth battle" },
+  { id: "speak", label: "Speak attack" }, { id: "listen", label: "Listening" }, { id: "read", label: "Reading" },
+  { id: "boss", label: "Boss challenge" }
+];
+function groupItems(d, g) {
+  switch (g) {
+    case "word": return d.sound.words.map(w => ["word", w]);
+    case "ear": return d.sound.pairs.map(p => ["ear", p.join("/")]);
+    case "pair": return d.sound.pairs.flatMap(p => [["pair", p[0]], ["pair", p[1]]]);
+    case "speak": return d.sentences.map(s => ["speak", s]);
+    case "listen": return d.listening.questions.map((q, i) => ["listen", "q" + i]);
+    case "read": return d.reading.questions.map((q, i) => ["read", "q" + i]);
+    case "boss": return [["twister", d.sound.twister], ["challenge", "mission"]];
+  }
+}
+function groupScore(d, g) {
+  const items = groupItems(d, g);
+  const sum = items.reduce((a, [act, it]) => a + (DB.best(d.day, act, it) || 0), 0);
+  return Math.round(sum / items.length);
+}
+function stageScore(d) { return Math.round(GROUPS.reduce((a, g) => a + groupScore(d, g.id), 0) / GROUPS.length); }
+const KO_AT = 70;
+
+// ---------- Retour visuel et combo ----------
+let combo = 0;
+function hit(score) {
+  const label = score >= 90 ? "PERFECT!" : score >= 70 ? "GREAT!" : score >= 50 ? "GOOD!" : "TRY AGAIN!";
+  if (score >= 70) combo++; else combo = 0;
+  if (current && combo > 0 && combo % 3 === 0) {
+    // Coup spécial du stage : tous les 3 coups réussis d'affilée
+    FX.special(current.special);
+    document.querySelector(".fighter.player")?.classList.remove("lunge"); void document.body.offsetWidth;
+    document.querySelector(".fighter.player")?.classList.add("lunge");
+  } else FX.flash(label, score >= 50 ? "good" : "bad", combo >= 2 ? `${combo} HIT COMBO!` : "");
+  if (score >= 50) { FX.sfx("hit"); document.querySelector(".boss-sprite")?.classList.remove("hurt"); void document.body.offsetWidth; document.querySelector(".boss-sprite")?.classList.add("hurt"); }
+  else FX.sfx("miss");
+  updateHud();
+}
+function starStr(n) { return "★".repeat(n) + "☆".repeat(3 - n); }
+
+// ---------- HUD (barres de vie) ----------
+let current = null; // jour en cours
+function hud(d) {
+  const hp = Math.max(0, 100 - Math.round(stageScore(d) * 100 / KO_AT));
+  return `<div class="hud">
+    <div class="hud-side"><div class="hud-name">${esc(fighterName())}</div><div class="bar you"><i style="width:100%"></i></div></div>
+    <div class="hud-mid">STAGE<br><b>${d.day}</b></div>
+    <div class="hud-side right"><div class="hud-name">${esc(bossName(d))}</div><div class="bar boss"><i id="bossbar" style="width:${hp}%"></i></div></div>
+  </div>`;
+}
+function updateHud() {
+  if (!current) return;
+  const hp = Math.max(0, 100 - Math.round(stageScore(current) * 100 / KO_AT));
+  const b = document.getElementById("bossbar"); if (b) b.style.width = hp + "%";
+}
+
+// ---------- Minuteur de bloc ----------
+let timerInt = null;
+function timerHtml(min) { return `<button class="timer" data-min="${min}">⏱ ${String(min).padStart(2, "0")}:00</button>`; }
+function bindTimer(root) {
+  clearInterval(timerInt);
+  const t = root.querySelector(".timer"); if (!t) return;
+  let left = +t.dataset.min * 60, running = false;
+  t.onclick = () => {
+    running = !running; t.classList.toggle("on", running);
+    clearInterval(timerInt);
+    if (running) timerInt = setInterval(() => {
+      left--; t.textContent = `⏱ ${String(Math.floor(left / 60)).padStart(2, "0")}:${String(left % 60).padStart(2, "0")}`;
+      if (left <= 0) { clearInterval(timerInt); t.classList.add("done"); t.textContent = "⏱ TIME!"; FX.sfx("bell"); }
+    }, 1000);
+  };
+}
+
+// ---------- Vérification de la prononciation ----------
+// Mode expert (modèle open source dans le téléphone) si activé et chargé, sinon reconnaissance vocale de Chrome.
+async function check(text, trap, isWord, out) {
+  FX.sfx("ready");
+  try {
+    if (PH.enabled() && PH.ready()) {
+      out.textContent = "Listening… speak now!";
+      const audio = await PH.capture();
+      if (!audio) { out.textContent = "I didn't hear anything. Try again, louder!"; return null; }
+      out.textContent = "🔬 Checking your sounds…";
+      const ipa = await PH.recognize(audio);
+      const r = PH.score(text, ipa, trap);
+      out.innerHTML = `🔬 You: <b>/${esc(r.heard)}/</b><br>Target: /${esc(r.expected)}/ · ${r.score}%`
+        + (r.trap ? `<br>That sounds like <b>${esc(trap)}</b>!` : "")
+        + r.tips.map(t => `<div class="tip-line">💡 ${esc(t)}</div>`).join("");
+      return { score: r.score, heard: "ipa:" + r.heard, words: isWord ? null : r.words };
+    }
+    out.textContent = "Listening… speak now!";
+    const alts = await S.listen();
+    if (!alts.length) { out.textContent = "I didn't hear anything. Try again, louder!"; return null; }
+    if (isWord) {
+      const r = S.scoreWord(text, trap, alts);
+      out.innerHTML = `I heard: <b>${esc(r.heard)}</b>` + (r.trap ? ` — that's <b>${esc(trap)}</b>, not <b>${esc(text)}</b>!` : "");
+      return { score: r.score, heard: r.heard, words: null };
+    }
+    const r = S.scoreSentence(text, alts, NAMES);
+    out.innerHTML = `I heard: <b>${esc(r.heard)}</b> · ${r.score}%`;
+    return { score: r.score, heard: r.heard, words: r.words };
+  } catch (e) {
+    const m = e && e.message;
+    out.textContent = m === "not-allowed" || (e && e.name === "NotAllowedError") ? "Please allow the microphone (ask a parent)." :
+      m === "network" ? "No internet: the speech check needs a connection." : "Oops, try again.";
+    return null;
+  }
+}
+
+// ---------- Composant : dire une phrase / un mot ----------
+function speakCard({ text, day, activity, item, trap = null, small = false, showFr = "" }) {
+  const id = "c" + Math.random().toString(36).slice(2);
+  const b = DB.best(day, activity, item);
+  const words = text.split(/\s+/).map(w => `<span class="w">${esc(w)}</span>`).join(" ");
+  return `<div class="card speak ${small ? "small" : ""}" id="${id}" data-text="${esc(text)}" data-day="${day}" data-act="${activity}" data-item="${esc(item)}" data-trap="${esc(trap || "")}">
+    <div class="say">${words}</div>${showFr ? `<div class="fr help">${esc(showFr)}</div>` : ""}
+    <div class="row">
+      <button class="btn listen" title="Listen">🔊</button>
+      <button class="btn slow" title="Slow">🐢</button>
+      ${(S.canRecognize || PH.enabled()) ? `<button class="btn mic">${PH.enabled() ? "🔬" : "🎙️"} ${small ? "" : "SAY IT!"}</button>`
+        : `<button class="btn ok">👍</button><button class="btn ko">🔁</button>`}
+      <span class="stars">${b != null ? starStr(S.stars(b)) : ""}</span>
+    </div>
+    <div class="heard"></div>
+  </div>`;
+}
+function bindSpeakCards(root) {
+  root.querySelectorAll(".card.speak").forEach(card => {
+    const text = card.dataset.text, day = +card.dataset.day, act = card.dataset.act, item = card.dataset.item, trap = card.dataset.trap;
+    const isWord = act === "word" || act === "pair";
+    const out = card.querySelector(".heard"), st = card.querySelector(".stars");
+    card.querySelector(".listen").onclick = () => S.speak(text, 0.9);
+    card.querySelector(".slow").onclick = () => S.speak(text, 0.55);
+    const done = (score, heard, detail) => {
+      DB.record(day, act, item, score, heard);
+      const bb = Math.max(score, DB.best(day, act, item) || 0);
+      st.textContent = starStr(S.stars(bb));
+      hit(score);
+      if (detail) card.querySelectorAll(".w").forEach((w, i) => { w.className = "w " + (detail[i]?.ok ? "ok" : "bad"); });
+    };
+    const mic = card.querySelector(".mic");
+    if (mic) mic.onclick = async () => {
+      if (mic.classList.contains("rec")) return;
+      mic.classList.add("rec");
+      const r = await check(text, trap || null, isWord, out);
+      mic.classList.remove("rec");
+      if (r) done(r.score, r.heard, r.words);
+    };
+    const ok = card.querySelector(".ok"), ko = card.querySelector(".ko");
+    if (ok) { ok.onclick = () => { out.textContent = "Parent says: good!"; done(100, "parent"); }; ko.onclick = () => { out.textContent = "Parent says: try again"; done(40, "parent"); }; }
+  });
+}
+
+// ---------- Composant : QCM ----------
+function quiz(qs, day, activity, readAloud = false) {
+  return qs.map((q, i) => {
+    const b = DB.best(day, activity, "q" + i);
+    return `<div class="card quiz" data-day="${day}" data-act="${activity}" data-i="${i}" data-ans="${q.answer}">
+      <div class="q">${i + 1}. ${esc(q.q)} ${readAloud ? `<button class="mini qsay">🔊</button>` : ""} <span class="stars">${b != null ? starStr(S.stars(b)) : ""}</span></div>
+      <div class="opts">${q.options.map((o, j) => `<button class="opt" data-j="${j}">${esc(o)}</button>`).join("")}</div>
+    </div>`;
+  }).join("");
+}
+function bindQuiz(root) {
+  root.querySelectorAll(".card.quiz").forEach(c => {
+    let tries = 0;
+    const day = +c.dataset.day, act = c.dataset.act, i = c.dataset.i, ans = +c.dataset.ans;
+    c.querySelector(".qsay")?.addEventListener("click", () => S.speak(c.querySelector(".q").firstChild.textContent.replace(/^\d+\.\s*/, "")));
+    c.querySelectorAll(".opt").forEach(o => o.onclick = () => {
+      if (c.classList.contains("solved")) return;
+      tries++;
+      if (+o.dataset.j === ans) {
+        o.classList.add("right"); c.classList.add("solved");
+        const score = tries === 1 ? 100 : tries === 2 ? 50 : 20;
+        DB.record(day, act, "q" + i, score, o.textContent);
+        c.querySelector(".stars").textContent = starStr(S.stars(Math.max(score, DB.best(day, act, "q" + i) || 0)));
+        hit(score);
+      } else { o.classList.add("wrong"); FX.sfx("miss"); combo = 0; }
+    });
+  });
+}
+
+// ---------- Vidéo YouTube + LibreTube ----------
+export function youtubeId(url) {
+  const m = String(url || "").match(/(?:youtu\.be\/|[?&]v=|\/shorts\/|\/embed\/|\/live\/)([A-Za-z0-9_-]{11})/);
+  return m ? m[1] : null;
+}
+function libreTubePkg() { return localStorage.getItem("e4k_lt_pkg") || "com.github.libretube.debug"; }
+function libreTubeIntent(id) {
+  return `intent://www.youtube.com/watch?v=${id}#Intent;scheme=https;package=${libreTubePkg()};S.browser_fallback_url=${encodeURIComponent("https://github.com/HamzaBENAZOUZ/LibreTube/actions")};end`;
+}
+function videoCard(day) {
+  const id = youtubeId(DB.videos()[day]);
+  return `<div class="card center video"><h3>🎬 VIDEO · English subtitles</h3>
+    <p>Watch the video of the day with English subtitles.</p>
+    <a class="btn big" href="#/day/${day}/video">🎬 WATCH</a> <span class="vbadge" data-day="${day}">${id ? "" : "coming soon"}</span>
+    ${id ? `<div style="margin-top:10px"><a class="btn" href="${libreTubeIntent(id)}">📥 Download (LibreTube)</a></div>` : ""}
+    <div class="fr help">La vidéo s'ouvre dans le lecteur de l'app, sur un écran à part. Pour l'avion : « Download (LibreTube) » ouvre la vidéo dans LibreTube → Télécharger (qualité + sous-titres English) → onglet Téléchargements → ⋮ → « Send to English Fighter » → choisir English Fighter. La vidéo arrive ici, hors connexion.</div></div>`;
+}
+
+async function videoScreen(n) {
+  const d = dayOf(n); current = d;
+  const media = await FX.getMedia(n);
+  const id = youtubeId(DB.videos()[n]);
+  let body;
+  if (media && media.video) {
+    body = `<div class="player"><video id="vp" controls playsinline preload="metadata"></video></div>
+      <div class="row vctl">
+        <button class="btn" id="v-back5">⏪ 5 s</button>
+        <button class="btn" id="v-speed">🐢 x1</button>
+        <button class="btn" id="v-cc">CC: ON</button>
+        ${S.canRecognize || PH.enabled() ? `<button class="btn mic" id="v-say">🎙️ SAY THIS LINE</button>` : ""}
+      </div>
+      <div class="heard" id="v-heard"></div>
+      <div class="card"><h3>📜 SUBTITLES</h3><p class="hint">Tap a line to jump there.</p><div id="cues" class="cues">${media.subs ? "" : "<p class='hint'>No subtitle file.</p>"}</div></div>
+      <p class="hint">📦 Offline video ✔</p>`;
+  } else if (id) {
+    body = `<div class="yt"><iframe src="https://www.youtube-nocookie.com/embed/${id}?cc_load_policy=1&cc_lang_pref=en&hl=en&rel=0&modestbranding=1&playsinline=1"
+      title="Video" allow="accelerometer; encrypted-media; gyroscope; picture-in-picture; fullscreen" allowfullscreen></iframe></div>
+      <p class="hint">🌐 Online video. <span class="fr help">Pour l'avion, le parent doit importer le fichier de la vidéo dans l'espace Parents.</span></p>`;
+  } else {
+    body = `<div class="card center"><div class="big">🎬</div><p>Your video is coming soon!</p><div class="fr help">Le parent ajoute la vidéo dans l'espace Parents.</div></div>`;
+  }
+  $app.innerHTML = `<div class="screen stage-bg st${n} video-screen">
+    <div class="act-head"><a href="#/day/${n}/listen" class="back">◀</a><h2>🎬 Video · Stage ${n}</h2>${helpBtn()}</div>
+    ${body}
+    <div class="foot"><a class="btn next" href="#/day/${n}/listen">◀ BACK TO LISTENING</a></div></div>`;
+  const root = $app.firstElementChild; bindHelp(root);
+  if (!(media && media.video)) return;
+  const v = document.getElementById("vp");
+  const vurl = URL.createObjectURL(media.video); v.src = vurl;
+  let track = null;
+  if (media.subs) {
+    const t = document.createElement("track");
+    t.kind = "subtitles"; t.srclang = "en"; t.label = "English"; t.default = true;
+    t.src = URL.createObjectURL(new Blob([media.subs], { type: "text/vtt" }));
+    v.appendChild(t); track = t.track; track.mode = "showing";
+    t.addEventListener("load", () => {
+      const box = document.getElementById("cues");
+      box.innerHTML = Array.from(track.cues).map((c, i) => `<div class="cue" data-i="${i}" data-t="${c.startTime}">${esc(c.text.replace(/<[^>]+>/g, ""))}</div>`).join("");
+      box.querySelectorAll(".cue").forEach(el => el.onclick = () => { v.currentTime = +el.dataset.t + 0.01; v.play(); });
+    });
+    track.oncuechange = () => {
+      const act = track.activeCues && track.activeCues[0];
+      document.querySelectorAll(".cue.on").forEach(e => e.classList.remove("on"));
+      if (act) { const i = Array.from(track.cues).indexOf(act); const el = document.querySelector(`.cue[data-i="${i}"]`); if (el) { el.classList.add("on"); el.scrollIntoView({ block: "nearest" }); } }
+    };
+  }
+  document.getElementById("v-back5").onclick = () => { v.currentTime = Math.max(0, v.currentTime - 5); v.play(); };
+  const speeds = [1, 0.75, 0.5]; let si = 0;
+  document.getElementById("v-speed").onclick = e => { si = (si + 1) % speeds.length; v.playbackRate = speeds[si]; e.target.textContent = `🐢 x${speeds[si]}`; };
+  document.getElementById("v-cc").onclick = e => { if (!track) return; track.mode = track.mode === "showing" ? "hidden" : "showing"; e.target.textContent = "CC: " + (track.mode === "showing" ? "ON" : "OFF"); };
+  const say = document.getElementById("v-say");
+  if (say) say.onclick = async () => {
+    const cue = track && (track.activeCues[0] || Array.from(track.cues).filter(c => c.startTime <= v.currentTime).pop());
+    const out = document.getElementById("v-heard");
+    if (!cue) { out.textContent = "Play the video first!"; return; }
+    v.pause();
+    const line = cue.text.replace(/<[^>]+>/g, "").replace(/\s+/g, " ").trim();
+    out.innerHTML = `Say: <b>${esc(line)}</b>`;
+    say.classList.add("rec");
+    const r = await check(line, null, false, out);
+    say.classList.remove("rec");
+    if (r) { DB.record(n, "video", line.slice(0, 120), r.score, r.heard); hit(r.score); }
+  };
+}
+
+// ---------- Écrans ----------
+function helpBtn() { return `<button class="btn help-toggle" title="Aide en français">🇫🇷 Help</button>`; }
+function bindHelp(root) { root.querySelectorAll(".help-toggle").forEach(b => b.onclick = () => root.classList.toggle("show-help")); }
+
+function homeScreen() {
+  current = null;
+  const key = DB.playerKey();
+  $app.innerHTML = `<div class="screen home">
+    <h1 class="logo" id="logo" title="Check for updates">ENGLISH<br>FIGHTER</h1>
+    <p class="ver">v${WEB_VERSION}${localStorage.getItem("e4k_apk") ? " · APK " + localStorage.getItem("e4k_apk") : ""} · tap the logo to check for updates</p>
+    <div id="update-box"></div>
+    <p class="sub">ENGLISH BOOTCAMP · 8 STAGES</p>
+    ${key ? `<p class="welcome">Welcome, <b>${esc(fighterName())}</b>! Choose your stage.</p>`
+      : `<p class="welcome warn">No player code yet. Ask a parent to open the player link.</p>`}
+    <div class="stages">
+      ${DAYS.map(d => {
+        const sc = stageScore(d), ko = sc >= KO_AT;
+        return `<a class="stage st${d.day} ${ko ? "ko" : ""}" href="#/day/${d.day}">
+          <span class="boss-mini">${avatar("boss" + d.day, d.boss.emoji)}</span>
+          <span class="stage-n">STAGE ${d.day}</span>
+          <span class="stage-t">${esc(d.title)}</span>
+          <span class="stage-s">${ko ? "K.O. ✔" : sc ? sc + "%" : "NEW"}</span>
+        </a>`;
+      }).join("")}
+    </div>
+    <div class="foot"><a href="#/names">✏️ Fighters</a> · <a href="#/voice">🗣️ Voice</a> · <a href="#/parent">👨‍👦 Parents</a></div>
+  </div>`;
+  document.getElementById("logo").onclick = () => { FX.sfx("round"); checkUpdates(); };
+}
+
+// ---------- Mises à jour : app web (version.json) et APK (release GitHub) ----------
+async function checkUpdates() {
+  const box = document.getElementById("update-box"); if (!box) return;
+  box.innerHTML = `<div class="card center">🔎 Checking for updates…</div>`;
+  const parts = [];
+  try {
+    const v = await (await fetch("version.json?t=" + Date.now(), { cache: "no-store" })).json();
+    if (v.web && v.web !== WEB_VERSION) parts.push(`<p>🆕 New app version <b>${esc(v.web)}</b></p><button class="btn" id="upd-web">⬆️ UPDATE NOW</button>`);
+  } catch (e) { parts.push(`<p>No internet: can't check the app version.</p>`); }
+  const apk = localStorage.getItem("e4k_apk");
+  try {
+    const r = await (await fetch(APK_RELEASE_API, { cache: "no-store" })).json();
+    const build = +((r.name || "").match(/build (\d+)/) || [])[1] || 0;
+    const asset = (r.assets || []).find(a => /\.apk$/.test(a.name));
+    if (asset && build && (!apk || build > +apk)) {
+      parts.push(`<p>📱 ${apk ? `New Android app <b>build ${build}</b> (you have ${esc(apk)})` : `Android app available (build ${build})`}</p>
+        <a class="btn" href="${esc(asset.browser_download_url)}">📥 DOWNLOAD APK</a>
+        <div class="hint">Open the downloaded file to install it over the current app.</div>`);
+    }
+  } catch (e) {}
+  box.innerHTML = `<div class="card center">${parts.length ? parts.join("<hr>") : "✅ You have the latest version!"}</div>`;
+  document.getElementById("upd-web")?.addEventListener("click", async () => {
+    box.innerHTML = `<div class="card center">⏳ Updating…</div>`;
+    try {
+      const regs = await navigator.serviceWorker?.getRegistrations?.() || [];
+      await Promise.all(regs.map(r => r.update().catch(() => {})));
+      const keys = await caches.keys(); await Promise.all(keys.map(k => caches.delete(k)));
+    } catch (e) {}
+    location.reload();
+  });
+}
+
+function dayScreen(n) {
+  const d = dayOf(n); current = d;
+  $app.innerHTML = `<div class="screen stage-bg st${n}">
+    ${hud(d)}
+    <div class="arena">
+      <div class="fighter player">${avatar("fighter", "🥋")}</div>
+      <div class="vs">VS</div>
+      <div class="fighter boss-sprite">${avatar("boss" + d.day, d.boss.emoji)}</div>
+    </div>
+    <div class="card intro"><b>${esc(bossName(d))}</b>: ${esc(d.boss.intro)}<br>⚡ Special move: <b>${esc(d.special)}</b> <span class="hint">(3 hits in a row)</span> <div class="fr help">${esc(d.boss.introFr)} · Thème : ${esc(d.titleFr)}</div></div>
+    ${helpBtn()}
+    <div class="rounds">
+      ${PLAN.map((p, i) => `<a class="round" href="#/day/${n}/${p.id}">
+        <span class="r-i">${p.icon}</span><span class="r-n">ROUND ${i + 1}</span>
+        <span class="r-t">${esc(p.en)}</span><span class="r-m">${p.min} min</span>
+        <span class="fr help r-fr">${esc(p.fr)}</span></a>`).join("")}
+    </div>
+    <div class="foot"><a href="#/">◀ Stage select</a></div>
+  </div>`;
+  bindHelp($app.firstElementChild);
+}
+
+function actShell(d, p, body) {
+  const idx = PLAN.indexOf(p);
+  const next = PLAN[idx + 1];
+  return `<div class="screen stage-bg st${d.day}">
+    ${hud(d)}
+    <div class="act-head"><a href="#/day/${d.day}" class="back">◀</a><h2>${p.icon} ${esc(p.en)}</h2>${timerHtml(p.min)}${helpBtn()}</div>
+    <div class="act-body">${body}</div>
+    <div class="foot">${next ? `<a class="btn next" href="#/day/${d.day}/${next.id}">NEXT: ${esc(next.en)} ▶</a>` : `<a class="btn next" href="#/">STAGE SELECT ▶</a>`}</div>
+  </div>`;
+}
+
+function actScreen(n, id) {
+  const d = dayOf(n); current = d;
+  const p = PLAN.find(x => x.id === id);
+  if (!p) return dayScreen(n);
+  let body = "";
+  if (id === "warmup") {
+    const prev = n > 1 ? dayOf(n - 1) : null;
+    body = prev ? `<p class="lead">Remember yesterday? Say these again!</p>
+      ${prev.sentences.slice(0, 4).map(s => speakCard({ text: s, day: n, activity: "review", item: s })).join("")}
+      ${speakCard({ text: prev.sound.twister, day: n, activity: "review", item: prev.sound.twister })}`
+      : `<p class="lead">First stage! Listen and repeat these words to warm up your mouth.</p>
+      ${["Hello", "Thank you", "Yes, please", "Good morning", "My name is ..."].map(s => speakCard({ text: s, day: n, activity: "review", item: s, small: true })).join("")}`;
+  } else if (id === "sound") {
+    const s = d.sound;
+    body = `<div class="card tip"><h3>${esc(s.name)} <span class="ipa">${esc(s.ipa)}</span></h3><div class="fr help">${esc(s.tip)}</div>
+        <p class="hint">Tap 🇫🇷 Help for the secret technique.</p></div>
+      <h3 class="sec">1 · TRAINING</h3><div class="grid">${s.words.map(w => speakCard({ text: w, day: n, activity: "word", item: w, small: true })).join("")}</div>
+      <h3 class="sec">2 · EAR BATTLE <small>Listen: which word is it?</small></h3>
+      ${s.pairs.map((pr, i) => `<div class="card ear" data-i="${i}"><button class="btn play">🔊 PLAY</button>
+        <button class="opt" data-w="${esc(pr[0])}">${esc(pr[0])}</button><button class="opt" data-w="${esc(pr[1])}">${esc(pr[1])}</button><span class="stars"></span></div>`).join("")}
+      <h3 class="sec">3 · MOUTH BATTLE <small>Say each word. Don't fall into the trap!</small></h3>
+      ${s.pairs.map(pr => `<div class="pair">${speakCard({ text: pr[0], day: n, activity: "pair", item: pr[0], trap: pr[1], small: true })}${speakCard({ text: pr[1], day: n, activity: "pair", item: pr[1], trap: pr[0], small: true })}</div>`).join("")}`;
+  } else if (id === "speak") {
+    body = `<p class="lead">Listen 🔊, then SAY IT! Green words = hit. Red words = try again.</p>
+      ${d.sentences.map(s => speakCard({ text: s, day: n, activity: "speak", item: s })).join("")}`;
+  } else if (id === "break") {
+    body = `<div class="card center"><div class="big">🧃</div><h3>BREAK TIME!</h3>
+      <p>Stand up! Do 10 jumping jacks and count in English: one, two, three…</p>
+      <p>Drink some water. No screens for 10 minutes!</p>
+      <div class="fr help">Pause de 10 minutes : bouger, boire de l'eau, pas d'écran. Lance le minuteur en haut.</div></div>`;
+  } else if (id === "listen") {
+    const L = d.listening;
+    body = `<div class="card center"><h3>🎧 ${esc(L.title)}</h3>
+        <p>Listen to the story. Don't look at the text! You can listen 3 times.</p>
+        <button class="btn big play-story">▶ PLAY</button> <button class="btn slow-story">🐢 SLOW</button> <button class="btn stop-story">⏹</button>
+        <div class="plays">Plays: <b>0</b>/3</div>
+        <div class="fr help">Écoute l'histoire sans lire le texte (3 écoutes maximum), puis réponds aux questions. Le texte apparaît à la fin.</div></div>
+      <div class="qs">${quiz(L.questions, n, "listen", true)}</div>
+      <button class="btn reveal">📜 Show the text</button><div class="card transcript hidden">${esc(L.text)}</div>
+      ${videoCard(n)}`;
+  } else if (id === "read") {
+    const R = d.reading;
+    const sents = R.text.match(/[^.!?]+[.!?]+['"]?/g) || [R.text];
+    body = `<div class="card reading"><h3>📖 ${esc(R.title)}</h3>
+        <p class="hint">Read it alone first. Tap a sentence to hear it. 🎙️ = read it aloud.</p>
+        ${sents.map(s => s.trim()).map(s => `<div class="sent"><span class="stxt">${esc(s)}</span>
+          <button class="mini ssay">🔊</button>${(S.canRecognize || PH.enabled()) ? `<button class="mini sread" data-s="${esc(s)}">🎙️</button>` : ""}<span class="sres"></span></div>`).join("")}</div>
+      <div class="card vocab"><h3>WORD BANK</h3>${R.vocab.map(([en, fr]) => `<span class="chip" title="${esc(fr)}"><b>${esc(en)}</b> <span class="fr help">= ${esc(fr)}</span></span>`).join(" ")}</div>
+      <div class="qs">${quiz(R.questions, n, "read")}</div>`;
+  } else if (id === "challenge") {
+    const C = d.challenge;
+    body = `<h3 class="sec">TONGUE TWISTER</h3>${speakCard({ text: d.sound.twister, day: n, activity: "twister", item: d.sound.twister })}
+      <h3 class="sec">MISSION</h3>
+      <div class="card"><p><b>${esc(C.en)}</b></p><div class="fr help">${esc(C.fr)}</div>
+        <p class="hint">Useful phrases:</p>${C.model.map(m => `<div class="sent"><span class="stxt">${esc(m)}</span><button class="mini ssay">🔊</button></div>`).join("")}</div>
+      <div class="card center rec-card"><h3>🎤 RECORD YOURSELF</h3>
+        <button class="btn rec-start">🔴 REC</button> <button class="btn rec-stop" disabled>⏹ STOP</button> <button class="btn rec-play" disabled>▶ PLAY</button>
+        ${n > 1 ? `<button class="btn rec-day1">⏪ Day 1</button>` : ""}<div class="rec-status"></div>
+        <div class="fr help">Enregistre-toi pendant la mission. L'enregistrement reste sur le téléphone. Au jour 8, compare avec le jour 1 !</div></div>
+      <div class="card center"><h3>PARENT JUDGE</h3><p>How was the mission?</p>
+        <button class="btn judge" data-s="40">⭐</button> <button class="btn judge" data-s="75">⭐⭐</button> <button class="btn judge" data-s="100">⭐⭐⭐</button>
+        <div class="fr help">Parent : note la mission (aisance, prononciation, effort). Sois généreux sur l'effort !</div></div>`;
+  } else if (id === "wrapup") {
+    const sc = stageScore(d), ko = sc >= KO_AT;
+    body = `<div class="card center result ${ko ? "win" : ""}">
+        <div class="big">${ko ? "K.O.!" : avatar("boss" + d.day, esc(d.boss.emoji))}</div>
+        <h3>${ko ? `YOU WIN! ${esc(bossName(d))} is down!` : `${esc(bossName(d))} is still standing!`}</h3>
+        <p>Stage score: <b>${sc}%</b> ${ko ? "" : `(K.O. at ${KO_AT}%)`}</p></div>
+      <div class="card"><table class="scores">${GROUPS.map(g => { const v = groupScore(d, g.id); return `<tr><td>${g.label}</td><td>${starStr(S.stars(v))}</td><td>${v}%</td></tr>`; }).join("")}</table></div>
+      <div class="card"><h3>3 NEW WORDS I LEARNED</h3>${[0, 1, 2].map(i => `<input class="learned" data-i="${i}" placeholder="word ${i + 1}" value="${esc((JSON.parse(localStorage.getItem("e4k_learned_" + n) || "[]"))[i] || "")}">`).join("")}
+        <div class="fr help">${ko ? "Bravo ! Stage terminé." : "Refais les rounds où tu as peu d'étoiles pour mettre le boss K.O."}</div></div>`;
+    if (ko) setTimeout(() => { FX.flash("K.O.!", "good", "YOU WIN"); FX.sfx("win"); }, 300);
+  }
+  $app.innerHTML = actShell(d, p, body);
+  const root = $app.firstElementChild;
+  bindHelp(root); bindTimer(root); bindSpeakCards(root); bindQuiz(root);
+  root.querySelectorAll(".ssay").forEach(b => b.onclick = () => S.speak(b.parentElement.querySelector(".stxt").textContent));
+  root.querySelectorAll(".stxt").forEach(t => t.onclick = () => S.speak(t.textContent));
+  root.querySelectorAll(".sread").forEach(b => b.onclick = async () => {
+    if (b.classList.contains("rec")) return;
+    const res = b.parentElement.querySelector(".sres");
+    let box = b.parentElement.nextElementSibling;
+    if (!box || !box.classList.contains("heard")) { box = document.createElement("div"); box.className = "heard"; b.parentElement.after(box); }
+    b.classList.add("rec");
+    const r = await check(b.dataset.s, null, false, box);
+    b.classList.remove("rec");
+    if (r) { res.textContent = ` ${starStr(S.stars(r.score))}`; DB.record(n, "readaloud", b.dataset.s, r.score, r.heard); hit(r.score); }
+  });
+  // Ear battle
+  root.querySelectorAll(".card.ear").forEach(c => {
+    const pr = d.sound.pairs[+c.dataset.i]; let target = null, tries = 0;
+    const st = c.querySelector(".stars"); const b0 = DB.best(n, "ear", pr.join("/")); if (b0 != null) st.textContent = starStr(S.stars(b0));
+    c.querySelector(".play").onclick = () => { if (!target) target = pr[Math.random() < 0.5 ? 0 : 1]; S.speak(target, 0.8); };
+    c.querySelectorAll(".opt").forEach(o => o.onclick = () => {
+      if (!target) { FX.flash("PRESS PLAY!", "bad"); return; }
+      tries++;
+      const ok = o.dataset.w === target;
+      o.classList.add(ok ? "right" : "wrong");
+      const score = ok ? (tries === 1 ? 100 : 50) : 0;
+      if (ok || tries === 1) DB.record(n, "ear", pr.join("/"), score, o.dataset.w);
+      if (ok) { st.textContent = starStr(S.stars(Math.max(score, DB.best(n, "ear", pr.join("/")) || 0))); hit(score); setTimeout(() => { target = null; tries = 0; c.querySelectorAll(".opt").forEach(x => x.classList.remove("right", "wrong")); }, 1200); }
+      else { FX.sfx("miss"); combo = 0; }
+    });
+  });
+  // Écoute de l'histoire
+  const play = root.querySelector(".play-story");
+  if (play) {
+    let plays = 0;
+    const go = async (rate) => {
+      if (plays >= 3) { FX.flash("3 PLAYS MAX", "bad"); return; }
+      plays++; root.querySelector(".plays b").textContent = plays;
+      await S.speak(d.listening.text, rate);
+    };
+    play.onclick = () => go(0.85);
+    root.querySelector(".slow-story").onclick = () => go(0.65);
+    root.querySelector(".stop-story").onclick = () => S.stopSpeaking();
+    root.querySelector(".reveal").onclick = () => root.querySelector(".transcript").classList.toggle("hidden");
+  }
+  // Enregistrement + juge parent
+  bindRecorder(root, n);
+  root.querySelectorAll(".judge").forEach(b => b.onclick = () => { DB.record(n, "challenge", "mission", +b.dataset.s, "parent"); hit(+b.dataset.s); });
+  root.querySelectorAll(".learned").forEach(inp => inp.onchange = () => {
+    const arr = JSON.parse(localStorage.getItem("e4k_learned_" + n) || "[]"); arr[+inp.dataset.i] = inp.value;
+    localStorage.setItem("e4k_learned_" + n, JSON.stringify(arr));
+    if (inp.value.trim()) DB.record(n, "learned", "w" + inp.dataset.i, 100, inp.value.trim());
+  });
+  window.scrollTo(0, 0);
+  FX.roundIntro(`ROUND ${PLAN.indexOf(p) + 1}`, id === "break" ? "REST!" : id === "wrapup" ? "RESULTS" : "FIGHT!");
+}
+
+function bindRecorder(root, day) {
+  const start = root.querySelector(".rec-start"); if (!start) return;
+  const stop = root.querySelector(".rec-stop"), play = root.querySelector(".rec-play"), status = root.querySelector(".rec-status");
+  let mr = null, chunks = [];
+  FX.getRecording(day).then(b => { if (b) { play.disabled = false; status.textContent = "Saved recording found."; } });
+  start.onclick = async () => {
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      mr = new MediaRecorder(stream); chunks = [];
+      mr.ondataavailable = e => chunks.push(e.data);
+      mr.onstop = async () => {
+        stream.getTracks().forEach(t => t.stop());
+        const blob = new Blob(chunks, { type: mr.mimeType || "audio/webm" });
+        await FX.saveRecording(day, blob); play.disabled = false; status.textContent = "Saved! Press PLAY.";
+      };
+      mr.start(); start.disabled = true; stop.disabled = false; status.textContent = "🔴 Recording…";
+    } catch (e) { status.textContent = "Microphone not available."; }
+  };
+  stop.onclick = () => { mr?.stop(); start.disabled = false; stop.disabled = true; };
+  play.onclick = async () => { const b = await FX.getRecording(day); if (b) new Audio(URL.createObjectURL(b)).play(); };
+  root.querySelector(".rec-day1")?.addEventListener("click", async () => {
+    const b = await FX.getRecording(1); if (b) new Audio(URL.createObjectURL(b)).play(); else status.textContent = "No Day 1 recording.";
+  });
+}
+
+async function importScreen() {
+  current = null;
+  const inbox = await FX.getInbox();
+  const files = (inbox && inbox.files) || [];
+  const isSub = f => /\.(vtt|srt)(\.txt)?$/i.test(f.name) || /^text\//.test(f.type) || /subrip|vtt/.test(f.type);
+  const video = files.find(f => !isSub(f) && (/^(video|audio)\//.test(f.type) || /\.(mp4|webm|m4a|mkv|3gp)$/i.test(f.name)));
+  const sub = files.find(isSub);
+  const vid = video && (video.name.match(/([A-Za-z0-9_-]{11})\./) || [])[1];
+  const guess = Object.entries(DB.videos()).find(([d, u]) => youtubeId(u) === vid);
+  $app.innerHTML = `<div class="screen parent"><h2>📥 Import</h2>
+    ${!files.length ? `<div class="card">Nothing received. In LibreTube: Downloads → ⋮ → « Send to English Fighter ».</div>` : `
+    <div class="card"><p>🎬 Video: <b>${video ? esc(video.name) + " (" + Math.round(video.size / 1e6) + " MB)" : "—"}</b></p>
+      <p>💬 Subtitles: <b>${sub ? esc(sub.name) : "— (choisissez « English » dans le téléchargement LibreTube)"}</b></p>
+      <label>Jour <select id="imp-day">${DAYS.map(d => `<option value="${d.day}" ${guess && +guess[0] === d.day ? "selected" : ""}>Jour ${d.day} · ${esc(d.titleFr)}</option>`).join("")}</select></label>
+      ${guess ? `<p class="hint">Jour reconnu automatiquement grâce au lien YouTube.</p>` : ""}
+      <button class="btn" id="imp-go" ${video ? "" : "disabled"}>✅ Importer</button> <span id="imp-res"></span></div>`}
+    <div class="foot"><a href="#/">◀ Retour</a></div></div>`;
+  const go = document.getElementById("imp-go"); if (!go) return;
+  go.onclick = async () => {
+    const day = +document.getElementById("imp-day").value;
+    document.getElementById("imp-res").textContent = "⏳…";
+    const m = (await FX.getMedia(day)) || {};
+    const subs = sub ? FX.srtToVtt(await sub.text()) : m.subs;
+    try { await FX.saveMedia(day, { video, subs, name: video.name }); } catch (e) { document.getElementById("imp-res").textContent = "Espace insuffisant ?"; return; }
+    await FX.clearInbox(); FX.flash("SAVED!", "good"); location.hash = `#/day/${day}/video`;
+  };
+}
+
+function voiceScreen() {
+  current = null;
+  const all = localStorage.getItem("e4k_voice_all") === "1";
+  const vs = S.listVoices().filter(v => all || /^en[-_]/i.test(v.lang)).sort((a, b) => a.lang.localeCompare(b.lang) || a.name.localeCompare(b.name));
+  const cur = S.getVoiceName(), rate = S.getRate();
+  const rates = []; for (let r = 0.5; r <= 1.201; r += 0.05) rates.push(Math.round(r * 100) / 100);
+  $app.innerHTML = `<div class="screen home"><h2 class="logo small">VOICE</h2>
+    <div class="card"><h3>🗣️ Voice</h3>
+      ${!S.canSpeak ? "<p>Speech is not available on this device.</p>" : !vs.length ? `<p>No voice found yet. <button class="mini" id="v-reload">🔄 Reload</button></p>
+        <div class="fr">Sur Android : Paramètres → Système → Langues → Synthèse vocale → installez les voix anglaises de « Services vocaux Google ».</div>` : `
+      <div class="voices">
+        <label class="voice ${!cur ? "sel" : ""}"><input type="radio" name="voice" value="" ${!cur ? "checked" : ""}> <b>Automatic</b> <span class="hint">(${esc(S.getAccent())})</span></label>
+        ${vs.map(v => `<label class="voice ${v.name === cur ? "sel" : ""}"><input type="radio" name="voice" value="${esc(v.name)}" ${v.name === cur ? "checked" : ""}>
+          <b>${esc(v.name)}</b> <span class="hint">${esc(v.lang)}${v.localService ? " · offline ✔" : " · online"}</span>
+          <button class="mini v-try" data-v="${esc(v.name)}">▶</button></label>`).join("")}
+      </div>`}
+      <label class="inline"><input type="checkbox" id="v-all" ${all ? "checked" : ""} style="width:auto"> Show all languages</label></div>
+    <div class="card"><h3>⏩ Speed: <span id="v-rate-val">${rate.toFixed(2)}</span></h3>
+      <div class="rates">${rates.map(r => `<button class="mini v-rate ${Math.abs(r - rate) < 0.001 ? "sel" : ""}" data-r="${r}">${r.toFixed(2)}</button>`).join("")}</div>
+      <p class="hint">0.90 = normal speed for the bootcamp. The 🐢 button is always slower than this.</p></div>
+    <div class="card center"><button class="btn big" id="v-test">🔊 TEST</button>
+      <p class="hint">"Hello ${esc(DB.playerName())}! Three thin thinkers think on Thursday."</p>
+      <div class="fr help">Les voix « offline ✔ » marchent sans Internet (avion).</div></div>
+    <div class="foot"><a href="#/">◀ Stage select</a> · <a href="#/parent">👨‍👦 Parents</a></div></div>`;
+  const sample = () => `Hello ${DB.playerName()}! Three thin thinkers think on Thursday.`;
+  document.querySelectorAll('input[name="voice"]').forEach(r => r.onchange = () => {
+    S.setVoiceName(r.value);
+    const v = S.listVoices().find(x => x.name === r.value);
+    if (v && /^en[-_](GB|US)/i.test(v.lang)) S.setAccent(v.lang.replace("_", "-").slice(0, 5));
+    document.querySelectorAll(".voice").forEach(l => l.classList.toggle("sel", l.contains(r)));
+    S.speak(sample());
+  });
+  document.querySelectorAll(".v-try").forEach(b => b.onclick = e => {
+    e.preventDefault(); const prev = S.getVoiceName(); S.setVoiceName(b.dataset.v); S.speak(sample()); S.setVoiceName(prev);
+  });
+  document.querySelectorAll(".v-rate").forEach(b => b.onclick = () => {
+    S.setRate(+b.dataset.r); document.getElementById("v-rate-val").textContent = (+b.dataset.r).toFixed(2);
+    document.querySelectorAll(".v-rate").forEach(x => x.classList.toggle("sel", x === b)); S.speak(sample());
+  });
+  document.getElementById("v-all").onchange = e => { localStorage.setItem("e4k_voice_all", e.target.checked ? "1" : "0"); voiceScreen(); };
+  document.getElementById("v-test").onclick = () => S.speak(sample());
+  document.getElementById("v-reload")?.addEventListener("click", voiceScreen);
+}
+
+function namesScreen() {
+  current = null;
+  const c = customNames();
+  const row = (key, label, emoji, placeholder) => `<div class="name-row">
+      <div class="name-pic">${avatar(key, emoji)}</div>
+      <div class="name-fields"><label>${label}<input id="n-${key}" value="${esc(c[key] || "")}" placeholder="${esc(placeholder)}"></label>
+        <div class="emoji-pick">${["🥋","🦸","🐯","🦁","🐉","🤖","👻","🐍","🦖","🦊","🐼","🦅","⚡","🔥","🥷","👑"].map(e => `<button class="mini n-emoji ${(c["emoji_" + key] || emoji) === e ? "sel" : ""}" data-key="${key}" data-e="${e}">${e}</button>`).join("")}
+          <input class="n-emoji-free" data-key="${key}" maxlength="4" placeholder="✏️" value="" title="Any emoji"></div>
+        <label class="filebtn">📷 Photo<input type="file" accept="image/*" class="n-photo" data-key="${key}" hidden></label>
+        ${PHOTOS[key] ? `<button class="mini n-del" data-key="${key}">🗑 Photo</button>` : ""}</div></div>`;
+  $app.innerHTML = `<div class="screen home"><h2 class="logo small">FIGHTERS</h2>
+    <div class="card">${row("fighter", "Your fighter", "🥋", DB.playerName())}
+    ${DAYS.map(d => row("boss" + d.day, `Stage ${d.day} boss`, d.boss.emoji, d.boss.name)).join("")}
+    <button class="btn" id="n-save">💾 SAVE NAMES</button>
+    <p class="hint">Photos and names stay on this phone.</p></div>
+    <div class="foot"><a href="#/">◀ Stage select</a></div></div>`;
+  const saveNames = () => {
+    const o = { ...customNames(), fighter: document.getElementById("n-fighter").value.trim().slice(0, 24) };
+    DAYS.forEach(d => o["boss" + d.day] = document.getElementById("n-boss" + d.day).value.trim().slice(0, 24));
+    localStorage.setItem("e4k_names", JSON.stringify(o));
+  };
+  document.querySelectorAll(".n-photo").forEach(inp => inp.onchange = async () => {
+    const f = inp.files[0]; if (!f) return;
+    saveNames();
+    try { await FX.savePhoto(inp.dataset.key, await FX.squarePhoto(f)); } catch (e) { FX.flash("ERROR", "bad"); return; }
+    await loadPhotos(); FX.flash("PHOTO!", "good"); namesScreen();
+  });
+  const setEmoji = (key, e) => { saveNames(); const o = customNames(); o["emoji_" + key] = e; localStorage.setItem("e4k_names", JSON.stringify(o)); namesScreen(); };
+  document.querySelectorAll(".n-emoji").forEach(b => b.onclick = () => setEmoji(b.dataset.key, b.dataset.e));
+  document.querySelectorAll(".n-emoji-free").forEach(inp => inp.onchange = () => { const v = inp.value.trim(); if (v) setEmoji(inp.dataset.key, Array.from(v).slice(0, 2).join("")); });
+  document.querySelectorAll(".n-del").forEach(b => b.onclick = async () => { saveNames(); await FX.deletePhoto(b.dataset.key); await loadPhotos(); namesScreen(); });
+  document.getElementById("n-save").onclick = () => { saveNames(); FX.flash("SAVED!", "good"); location.hash = "#/"; };
+}
+
+function parentScreen() {
+  current = null;
+  const key = DB.playerKey() || "";
+  const link = key ? `${location.origin}${location.pathname}?k=${key}` : "";
+  $app.innerHTML = `<div class="screen parent">
+    <h2>Espace parent</h2>
+    <div class="card"><h3>Joueur</h3>
+      <p>Prénom (lu dans la base) : <b>${esc(DB.playerName())}</b></p>
+      <label>Code joueur<input id="p-key" value="${esc(key)}" placeholder="collez le code reçu"></label>
+      <button class="btn" id="p-savekey">Enregistrer le code</button>
+      ${link ? `<p class="hint">Lien à ouvrir sur un autre appareil pour retrouver la progression : <br><code>${esc(link)}</code></p>` : ""}
+      <p class="hint">Envois en attente : ${DB.pendingCount()} · <button class="mini" id="p-sync">🔄 Synchroniser</button></p></div>
+    <div class="card"><h3>🎬 Vidéos du round « Écoute » (une par jour)</h3>
+      <p class="hint">Pour chaque jour : collez le lien YouTube (lecture en ligne dans l'app, sous-titres anglais forcés) et/ou importez le fichier vidéo + ses sous-titres anglais (.srt ou .vtt) pour la lecture <b>hors connexion</b>, dans le lecteur de l'app.</p>
+      ${DAYS.map(d => `<div class="vday"><b>Jour ${d.day} · ${esc(d.titleFr)}</b>
+        <input class="p-vid" data-day="${d.day}" value="${esc(DB.videos()[d.day] || "")}" placeholder="https://youtu.be/...">
+        <div class="row"><label class="filebtn">📂 Vidéo<input type="file" accept="video/*" class="p-vfile" data-day="${d.day}" hidden></label>
+        <label class="filebtn">💬 Sous-titres<input type="file" accept=".srt,.vtt,text/vtt" class="p-sfile" data-day="${d.day}" hidden></label>
+        <button class="mini p-vdel" data-day="${d.day}">🗑</button> <span class="p-vstat" data-day="${d.day}">…</span></div></div>`).join("")}
+      <button class="btn" id="p-vsave">💾 Enregistrer les liens</button> <span id="p-vres"></span>
+      <label style="margin-top:10px">Application LibreTube utilisée <select id="p-lt"><option value="com.github.libretube.debug">LibreTube English Fighter (ton fork, build GitHub Actions)</option><option value="com.github.libretube">LibreTube officiel (F-Droid)</option></select></label>
+      <p class="hint">Mode avion avec ton LibreTube : bouton « Download (LibreTube) » du round Écoute → Télécharger (qualité + sous-titres English) → Téléchargements → ⋮ → « Send to English Fighter » → English Fighter. Le jour est reconnu automatiquement si le lien YouTube est renseigné ci-dessus.</p>
+      <p class="hint">Les liens sont enregistrés dans la base ; les fichiers restent dans le téléphone (pas assez de place dans la base, et inutile en avion). Pour obtenir le fichier et les sous-titres, téléchargez-les avec l'outil de votre choix (par exemple LibreTube, puis exportez le fichier).</p></div>
+    <div class="card"><h3>Voix et micro</h3><p><a class="btn" href="#/voice">🗣️ Choisir la voix et la vitesse</a></p>
+      <label>Accent <select id="p-accent"><option value="en-GB">Britannique (en-GB)</option><option value="en-US">Américain (en-US)</option></select></label>
+      <p>Reconnaissance vocale : ${S.canRecognize ? "✅ disponible" : "❌ indisponible sur ce navigateur (utilisez Chrome sur Android). Le parent jugera avec 👍/🔁."}</p>
+      <button class="btn" id="p-test">🎙️ Tester le micro</button> <span id="p-testres"></span></div>
+    <div class="card"><h3>🔬 Mode expert : analyse son par son (open source)</h3>
+      <p>Un modèle de reconnaissance de <b>phonèmes</b> (wav2vec2, licence Apache-2.0) tourne directement dans le téléphone : il écrit les sons réellement prononcés (ex. /sɪŋk/ au lieu de /θɪŋk/), et l'app les compare à la prononciation de référence. Rien n'est envoyé sur un serveur.</p>
+      <p class="hint">Téléchargement unique d'environ 355 Mo (à faire en Wi-Fi), puis il reste en cache. Analyse en 1 à 5 s selon le téléphone. Référence : accent américain.</p>
+      <label><input type="checkbox" id="p-expert" ${PH.enabled() ? "checked" : ""} style="width:auto"> Activer le mode expert</label>
+      <div id="p-expert-state"></div>
+      <h3 style="margin-top:12px">Adapter à la voix de ${esc(DB.playerName())}</h3>
+      <label>Sévérité <select id="p-level"><option value="easy">Indulgent (pour démarrer)</option><option value="normal">Normal</option><option value="strict">Exigeant</option></select></label>
+      <p class="hint">Calibrage : il dit 8 mots faciles. L'app mesure combien le modèle se trompe sur sa voix quand il prononce bien, et retire cette marge des scores. Les sons ciblés (TH, H, ship/sheep…) restent vérifiés. Calibrage actuel : <b id="p-base">${PH.baseline() ? Math.round(PH.baseline() * 100) + " %" : "aucun"}</b></p>
+      <button class="btn" id="p-calib">🎯 Calibrer sur sa voix</button>
+      <div id="p-calib-box"></div></div>
+    <div class="card"><h3>Progression</h3><table class="scores"><tr><th>Jour</th>${GROUPS.map(g => `<th>${g.label}</th>`).join("")}<th>Total</th></tr>
+      ${DAYS.map(d => `<tr><td>${d.day}. ${esc(d.titleFr)}</td>${GROUPS.map(g => `<td>${groupScore(d, g.id)}%</td>`).join("")}<td><b>${stageScore(d)}%</b>${stageScore(d) >= KO_AT ? " ✔" : ""}</td></tr>`).join("")}</table></div>
+    <div class="card"><h3>Déroulé d'une séance (2 h)</h3><ol>${PLAN.map(p => `<li><b>${p.min} min</b> · ${p.icon} ${esc(p.fr)}</li>`).join("")}</ol>
+      <p class="hint">Asseyez-vous à côté de lui pour le round 7 (défi oral) : c'est vous l'adversaire et le juge.</p></div>
+    <div class="card"><h3>Fiabilité de la vérification de prononciation</h3>
+      <p>L'app utilise la reconnaissance vocale de Google intégrée à Chrome. Elle répond à la question « est-ce qu'un moteur anglophone a compris ce mot ? », pas « chaque son est-il parfait ? ».</p>
+      <ul><li><b>Fiable</b> pour repérer une phrase incompréhensible ou un mot oublié.</li>
+      <li><b>Trop gentille</b> parfois : le moteur devine les mots grâce au contexte. « I sink zat… » peut être compris « I think that » dans une phrase. Les paires minimales (un mot seul) sont plus exigeantes.</li>
+      <li><b>Parfois trop sévère</b> : voix d'enfant, bruit, micro loin, connexion lente.</li></ul>
+      <p>Utilisez le score comme un indicateur, et votre oreille comme juge final.</p></div>
+    <div class="foot"><a href="#/">◀ Retour</a></div></div>`;
+  const stEl = document.getElementById("p-expert-state");
+  const paint = st => { stEl.textContent = !PH.enabled() ? "Désactivé : l'app utilise la reconnaissance vocale de Chrome." :
+    st.status === "ready" ? "✅ Modèle prêt. Les boutons 🔬 utilisent l'analyse des sons." :
+    st.status === "loading" ? `⏳ Téléchargement / chargement du modèle : ${st.progress} %` :
+    st.status === "error" ? "❌ Erreur : " + st.error : "…"; };
+  paint(PH.state); const off = PH.onState(st => document.body.contains(stEl) ? paint(st) : off());
+  document.getElementById("p-expert").onchange = e => { PH.setEnabled(e.target.checked); paint(PH.state); document.getElementById("p-accent").value = S.getAccent(); };
+  const lvl = document.getElementById("p-level"); lvl.value = PH.level(); lvl.onchange = () => PH.setLevel(lvl.value);
+  document.getElementById("p-calib").onclick = async () => {
+    const box = document.getElementById("p-calib-box");
+    if (!PH.enabled()) { box.textContent = "Activez d'abord le mode expert."; return; }
+    if (!PH.ready()) { box.textContent = "Patientez : le modèle n'est pas encore chargé."; return; }
+    const res = [];
+    for (const w of PH.CALIB_WORDS) {
+      box.innerHTML = `<p class="say" style="font-size:2em">${w}</p><p>Écoute, puis dis le mot…</p>`;
+      await S.speak(w, 0.8);
+      try {
+        const audio = await PH.capture({ maxMs: 5000 });
+        if (!audio) { res.push(null); continue; }
+        box.innerHTML += "<p>🔬 …</p>";
+        const ipa = await PH.recognize(audio);
+        res.push(PH.rawCost(w, ipa));
+      } catch (e) { box.textContent = "Erreur micro : " + (e.message || e); return; }
+    }
+    const b = PH.setBaselineFrom(res);
+    document.getElementById("p-base").textContent = Math.round(b * 100) + " %";
+    box.innerHTML = `<p>✅ Calibrage terminé (${res.filter(Boolean).length}/8 mots entendus). Marge retenue : ${Math.round(b * 100)} %.</p>`;
+  };
+  const vstat = async day => {
+    const el = document.querySelector(`.p-vstat[data-day="${day}"]`); const m = await FX.getMedia(day);
+    el.textContent = m && m.video ? `📦 hors ligne : ${Math.round(m.video.size / 1e6)} Mo${m.subs ? " + sous-titres" : " (sans sous-titres)"}` : "—";
+  };
+  DAYS.forEach(d => vstat(d.day));
+  document.querySelectorAll(".p-vfile").forEach(inp => inp.onchange = async () => {
+    const day = +inp.dataset.day, f = inp.files[0]; if (!f) return;
+    const m = (await FX.getMedia(day)) || {};
+    document.querySelector(`.p-vstat[data-day="${day}"]`).textContent = "⏳ import…";
+    try { await FX.saveMedia(day, { ...m, video: f, name: f.name }); } catch (e) { alertBox("Import impossible (espace insuffisant ?)"); }
+    vstat(day);
+  });
+  document.querySelectorAll(".p-sfile").forEach(inp => inp.onchange = async () => {
+    const day = +inp.dataset.day, f = inp.files[0]; if (!f) return;
+    const m = (await FX.getMedia(day)) || {};
+    await FX.saveMedia(day, { ...m, subs: FX.srtToVtt(await f.text()) }); vstat(day);
+  });
+  document.querySelectorAll(".p-vdel").forEach(b => b.onclick = async () => { await FX.deleteMedia(+b.dataset.day); vstat(+b.dataset.day); });
+  function alertBox(t) { FX.flash("ERREUR", "bad"); document.getElementById("p-vres").textContent = t; }
+  document.getElementById("p-vsave").onclick = async () => {
+    const res = document.getElementById("p-vres"); let bad = 0, ok = true;
+    for (const inp of document.querySelectorAll(".p-vid")) {
+      const v = inp.value.trim();
+      if (v && !youtubeId(v)) { bad++; inp.style.borderColor = "red"; continue; }
+      inp.style.borderColor = ""; ok = (await DB.saveVideo(+inp.dataset.day, v)) && ok;
+    }
+    res.textContent = bad ? `${bad} lien(s) non reconnu(s).` : ok ? "✅ Enregistré dans la base." : "Enregistré sur le téléphone (base injoignable).";
+  };
+  const lt = document.getElementById("p-lt"); lt.value = libreTubePkg(); lt.onchange = () => localStorage.setItem("e4k_lt_pkg", lt.value);
+  const acc = document.getElementById("p-accent"); acc.value = S.getAccent(); acc.onchange = () => S.setAccent(acc.value);
+  document.getElementById("p-savekey").onclick = async () => {
+    if (!DB.setPlayerKey(document.getElementById("p-key").value)) return FX.flash("CODE ?", "bad");
+    await DB.loadPlayer(); await DB.syncDown(); parentScreen();
+  };
+  document.getElementById("p-sync").onclick = async () => { await DB.flush(); const ok = await DB.syncDown(); FX.flash(ok ? "SYNC OK" : "OFFLINE", ok ? "good" : "bad"); parentScreen(); };
+  document.getElementById("p-test").onclick = async () => {
+    const r = document.getElementById("p-testres"); r.textContent = "Dites « hello »…";
+    try { const a = await S.listen(); r.textContent = a.length ? "Entendu : " + a[0] : "Rien entendu."; } catch (e) { r.textContent = "Erreur : " + e.message; }
+  };
+}
+
+// ---------- Routeur ----------
+function route() {
+  S.stopSpeaking(); clearInterval(timerInt);
+  const parts = location.hash.replace(/^#\/?/, "").split("/").filter(Boolean);
+  if (parts[0] === "day" && +parts[1] >= 1 && +parts[1] <= 8) return parts[2] === "video" ? videoScreen(+parts[1]) : parts[2] ? actScreen(+parts[1], parts[2]) : dayScreen(+parts[1]);
+  if (parts[0] === "parent") return parentScreen();
+  if (parts[0] === "names") return namesScreen();
+  if (parts[0] === "import") return importScreen();
+  if (parts[0] === "voice") return voiceScreen();
+  homeScreen();
+}
+window.addEventListener("hashchange", route);
+if ("speechSynthesis" in window) speechSynthesis.addEventListener?.("voiceschanged", () => { if (location.hash.startsWith("#/voice")) voiceScreen(); });
+
+(async function init() {
+  const u = new URL(location.href), apkV = u.searchParams.get("apk");
+  if (apkV && /^\d+$/.test(apkV)) { localStorage.setItem("e4k_apk", apkV); u.searchParams.delete("apk"); history.replaceState(null, "", u.pathname + u.search + u.hash); }
+  DB.captureKeyFromUrl();
+  personalize(DB.friends());
+  route();
+  loadPhotos().then(() => { if (Object.keys(PHOTOS).length) route(); }).catch(() => {});
+  if (PH.enabled()) PH.load();
+  if (DB.playerKey()) {
+    await DB.loadPlayer(); personalize(DB.friends()); await DB.loadVideos(); await DB.flush(); await DB.syncDown();
+    route();
+  }
+  if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
+})();
