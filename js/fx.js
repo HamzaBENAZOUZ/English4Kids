@@ -42,8 +42,11 @@ export function roundIntro(a, b) {
 // ---- Enregistrements audio dans IndexedDB (restent sur le téléphone)
 function idb() {
   return new Promise((res, rej) => {
-    const r = indexedDB.open("e4k", 1);
-    r.onupgradeneeded = () => r.result.createObjectStore("rec");
+    const r = indexedDB.open("e4k", 2);
+    r.onupgradeneeded = () => {
+      if (!r.result.objectStoreNames.contains("rec")) r.result.createObjectStore("rec");
+      if (!r.result.objectStoreNames.contains("media")) r.result.createObjectStore("media");
+    };
     r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error);
   });
 }
@@ -56,4 +59,26 @@ export async function getRecording(day) {
     const db = await idb();
     return await new Promise(res => { const r = db.transaction("rec").objectStore("rec").get("day" + day); r.onsuccess = () => res(r.result); r.onerror = () => res(null); });
   } catch { return null; }
+}
+
+// ---- Vidéos hors ligne importées par le parent : { video: Blob, subs: "WEBVTT…", name }
+export async function saveMedia(day, data) {
+  const db = await idb();
+  try { navigator.storage?.persist?.().catch(() => {}); } catch (e) {}
+  return new Promise((res, rej) => { const t = db.transaction("media", "readwrite"); t.objectStore("media").put(data, "day" + day); t.oncomplete = res; t.onerror = () => rej(t.error); });
+}
+export async function getMedia(day) {
+  try {
+    const db = await idb();
+    return await new Promise(res => { const r = db.transaction("media").objectStore("media").get("day" + day); r.onsuccess = () => res(r.result || null); r.onerror = () => res(null); });
+  } catch { return null; }
+}
+export async function deleteMedia(day) {
+  const db = await idb();
+  return new Promise(res => { const t = db.transaction("media", "readwrite"); t.objectStore("media").delete("day" + day); t.oncomplete = res; });
+}
+export function srtToVtt(text) {
+  const t = text.replace(/\r/g, "").replace(/^\uFEFF/, "");
+  if (/^WEBVTT/.test(t)) return t;
+  return "WEBVTT\n\n" + t.replace(/(\d\d:\d\d:\d\d),(\d\d\d)/g, "$1.$2");
 }
