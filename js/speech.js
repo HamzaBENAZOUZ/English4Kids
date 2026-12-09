@@ -1,12 +1,22 @@
 // Synthèse vocale (TTS), reconnaissance vocale (Web Speech API) et calcul du score.
 
+// Dans l'app Android native (Capacitor), on utilise la voix et la reconnaissance vocale d'Android.
+const CAP = window.Capacitor;
+export const isNative = !!(CAP && CAP.isNativePlatform && CAP.isNativePlatform());
+const NTTS = isNative ? CAP.registerPlugin("TextToSpeech") : null;
+const NSR = isNative ? CAP.registerPlugin("SpeechRecognition") : null;
 const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-export const canRecognize = !!SR;
-export const canSpeak = "speechSynthesis" in window;
+export const canRecognize = isNative || !!SR;
+export const canSpeak = isNative || "speechSynthesis" in window;
 
 let voices = [];
 function loadVoices() { voices = speechSynthesis.getVoices(); }
-if (canSpeak) { loadVoices(); speechSynthesis.onvoiceschanged = loadVoices; }
+if (isNative) {
+  NTTS.getSupportedVoices().then(r => {
+    voices = (r.voices || []).map((v, i) => ({ name: v.name || v.voiceURI, lang: (v.lang || "").replace("_", "-"), localService: v.localService !== false, _i: i }));
+    window.dispatchEvent(new Event("e4k-voices"));
+  }).catch(() => {});
+} else if ("speechSynthesis" in window) { loadVoices(); speechSynthesis.onvoiceschanged = () => { loadVoices(); window.dispatchEvent(new Event("e4k-voices")); }; }
 
 export function getAccent() { return localStorage.getItem("e4k_accent") || "en-GB"; }
 export function setAccent(a) { localStorage.setItem("e4k_accent", a); }
@@ -16,7 +26,7 @@ export function getVoiceName() { return localStorage.getItem("e4k_voice") || "";
 export function setVoiceName(n) { localStorage.setItem("e4k_voice", n); }
 export function getRate() { return parseFloat(localStorage.getItem("e4k_rate") || "0.9"); }
 export function setRate(r) { localStorage.setItem("e4k_rate", String(r)); }
-export function listVoices() { if (canSpeak) voices = speechSynthesis.getVoices(); return voices; }
+export function listVoices() { if (!isNative && "speechSynthesis" in window) voices = speechSynthesis.getVoices(); return voices; }
 function pickVoice(lang) {
   const chosen = getVoiceName() && voices.find(v => v.name === getVoiceName());
   if (chosen) return chosen;
@@ -26,6 +36,11 @@ function pickVoice(lang) {
 }
 
 export function speak(text, rate = 0.9) {
+  if (isNative) {
+    const v = pickVoice(getAccent());
+    const r = Math.max(0.3, Math.min(2, rate * getRate() / 0.9));
+    return NTTS.stop().catch(() => {}).then(() => NTTS.speak({ text, lang: v ? v.lang : getAccent(), rate: r, voice: v ? v._i : undefined, queueStrategy: 0 })).catch(() => {});
+  }
   return new Promise(resolve => {
     if (!canSpeak) return resolve();
     speechSynthesis.cancel();
@@ -40,10 +55,21 @@ export function speak(text, rate = 0.9) {
     speechSynthesis.speak(u);
   });
 }
-export function stopSpeaking() { if (canSpeak) speechSynthesis.cancel(); }
+export function stopSpeaking() { if (isNative) NTTS.stop().catch(() => {}); else if (canSpeak) speechSynthesis.cancel(); }
 
 // Écoute l'enfant une fois. Renvoie la liste des transcriptions possibles (de la plus probable à la moins probable).
+let nativePerm = false;
 export function listen({ timeoutMs = 9000 } = {}) {
+  if (isNative) return (async () => {
+    stopSpeaking();
+    if (!nativePerm) {
+      const p = await NSR.requestPermissions().catch(() => ({}));
+      if (p && p.speechRecognition && p.speechRecognition !== "granted") throw new Error("not-allowed");
+      nativePerm = true;
+    }
+    const r = await NSR.start({ language: getAccent(), maxResults: 5, partialResults: false, popup: false });
+    return (r && r.matches) || [];
+  })().catch(e => { const m = String(e && e.message || e); if (/no match|No speech|didn't understand/i.test(m)) return []; throw new Error(/permission/i.test(m) ? "not-allowed" : m); });
   return new Promise((resolve, reject) => {
     if (!SR) return reject(new Error("unsupported"));
     stopSpeaking();

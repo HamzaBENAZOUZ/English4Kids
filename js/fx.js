@@ -115,3 +115,5 @@ export function special(name) {
   [0, 0.08, 0.16].forEach((t, i) => tone(300 + i * 200, 0.25, "sawtooth", 0.07, t, 1400));
   setTimeout(() => d.remove(), 1500);
 }
+
+export async function putInbox(files) { return saveMediaKey("inbox", { files, at: Date.now() }); }
