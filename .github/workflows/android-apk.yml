@@ -1,0 +1,52 @@
+name: Build Android APK (TWA)
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ["android/**", ".github/workflows/android-apk.yml"]
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: android-actions/setup-android@v3
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Install Bubblewrap
+        run: npm i -g @bubblewrap/cli
+      - name: Configure Bubblewrap (no prompts)
+        run: |
+          mkdir -p ~/.bubblewrap
+          echo "{\"jdkPath\":\"$JAVA_HOME\",\"androidSdkPath\":\"$ANDROID_HOME\"}" > ~/.bubblewrap/config.json
+          yes | sdkmanager --licenses > /dev/null || true
+      - name: Create signing key
+        working-directory: android
+        run: |
+          if [ -n "${{ secrets.TWA_KEYSTORE_B64 }}" ]; then
+            echo "${{ secrets.TWA_KEYSTORE_B64 }}" | base64 -d > android.keystore
+          else
+            keytool -genkeypair -v -keystore android.keystore -alias wordfighter -keyalg RSA -keysize 2048 -validity 10000 \
+              -storepass wordfighter -keypass wordfighter -dname "CN=Word Fighter"
+          fi
+      - name: Generate Android project
+        working-directory: android
+        run: bubblewrap update --skipVersionUpgrade --manifest=./twa-manifest.json
+      - name: Build APK
+        working-directory: android
+        env:
+          BUBBLEWRAP_KEYSTORE_PASSWORD: ${{ secrets.TWA_KEYSTORE_PASSWORD || 'wordfighter' }}
+          BUBBLEWRAP_KEY_PASSWORD: ${{ secrets.TWA_KEY_PASSWORD || 'wordfighter' }}
+        run: bubblewrap build --skipPwaValidation
+      - uses: actions/upload-artifact@v4
+        with:
+          name: word-fighter-apk
+          path: |
+            android/app-release-signed.apk
+            android/*.apk
