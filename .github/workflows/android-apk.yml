@@ -9,6 +9,8 @@ on:
 jobs:
   apk:
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
@@ -56,3 +58,14 @@ jobs:
           path: |
             android/app-release-signed.apk
             android/*.apk
+      - name: Rename APK
+        run: cp android/app-release-signed.apk english-fighter.apk
+      - name: Publish as GitHub release (direct download link)
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: apk-latest
+          name: English Fighter APK
+          prerelease: false
+          make_latest: true
+          body: "APK Android d'English Fighter (Trusted Web Activity). Ouvrir ce lien sur le téléphone, télécharger english-fighter.apk et l'installer."
+          files: english-fighter.apk
