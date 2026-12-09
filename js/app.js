@@ -1,0 +1,460 @@
+import { DAYS, PLAN } from "./content.js";
+import * as S from "./speech.js";
+import * as DB from "./db.js";
+import * as FX from "./fx.js";
+
+const $app = document.getElementById("app");
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const dayOf = n => DAYS[n - 1];
+
+// ---------- Noms personnalisables (stockés sur l'appareil) ----------
+function customNames() { try { return JSON.parse(localStorage.getItem("e4k_names")) || {}; } catch { return {}; } }
+function fighterName() { return customNames().fighter || DB.playerName(); }
+function bossName(d) { return customNames()["boss" + d.day] || d.boss.name; }
+
+// ---------- Score d'un stage ----------
+const GROUPS = [
+  { id: "word", label: "Sound training" }, { id: "ear", label: "Ear battle" }, { id: "pair", label: "Mouth battle" },
+  { id: "speak", label: "Speak attack" }, { id: "listen", label: "Listening" }, { id: "read", label: "Reading" },
+  { id: "boss", label: "Boss challenge" }
+];
+function groupItems(d, g) {
+  switch (g) {
+    case "word": return d.sound.words.map(w => ["word", w]);
+    case "ear": return d.sound.pairs.map(p => ["ear", p.join("/")]);
+    case "pair": return d.sound.pairs.flatMap(p => [["pair", p[0]], ["pair", p[1]]]);
+    case "speak": return d.sentences.map(s => ["speak", s]);
+    case "listen": return d.listening.questions.map((q, i) => ["listen", "q" + i]);
+    case "read": return d.reading.questions.map((q, i) => ["read", "q" + i]);
+    case "boss": return [["twister", d.sound.twister], ["challenge", "mission"]];
+  }
+}
+function groupScore(d, g) {
+  const items = groupItems(d, g);
+  const sum = items.reduce((a, [act, it]) => a + (DB.best(d.day, act, it) || 0), 0);
+  return Math.round(sum / items.length);
+}
+function stageScore(d) { return Math.round(GROUPS.reduce((a, g) => a + groupScore(d, g.id), 0) / GROUPS.length); }
+const KO_AT = 70;
+
+// ---------- Retour visuel et combo ----------
+let combo = 0;
+function hit(score) {
+  const label = score >= 90 ? "PERFECT!" : score >= 70 ? "GREAT!" : score >= 50 ? "GOOD!" : "TRY AGAIN!";
+  if (score >= 70) combo++; else combo = 0;
+  FX.flash(label, score >= 50 ? "good" : "bad", combo >= 2 ? `${combo} HIT COMBO!` : "");
+  if (score >= 50) { FX.sfx("hit"); document.querySelector(".boss-sprite")?.classList.remove("hurt"); void document.body.offsetWidth; document.querySelector(".boss-sprite")?.classList.add("hurt"); }
+  else FX.sfx("miss");
+  updateHud();
+}
+function starStr(n) { return "★".repeat(n) + "☆".repeat(3 - n); }
+
+// ---------- HUD (barres de vie) ----------
+let current = null; // jour en cours
+function hud(d) {
+  const hp = Math.max(0, 100 - Math.round(stageScore(d) * 100 / KO_AT));
+  return `<div class="hud">
+    <div class="hud-side"><div class="hud-name">${esc(fighterName())}</div><div class="bar you"><i style="width:100%"></i></div></div>
+    <div class="hud-mid">STAGE<br><b>${d.day}</b></div>
+    <div class="hud-side right"><div class="hud-name">${esc(bossName(d))}</div><div class="bar boss"><i id="bossbar" style="width:${hp}%"></i></div></div>
+  </div>`;
+}
+function updateHud() {
+  if (!current) return;
+  const hp = Math.max(0, 100 - Math.round(stageScore(current) * 100 / KO_AT));
+  const b = document.getElementById("bossbar"); if (b) b.style.width = hp + "%";
+}
+
+// ---------- Minuteur de bloc ----------
+let timerInt = null;
+function timerHtml(min) { return `<button class="timer" data-min="${min}">⏱ ${String(min).padStart(2, "0")}:00</button>`; }
+function bindTimer(root) {
+  clearInterval(timerInt);
+  const t = root.querySelector(".timer"); if (!t) return;
+  let left = +t.dataset.min * 60, running = false;
+  t.onclick = () => {
+    running = !running; t.classList.toggle("on", running);
+    clearInterval(timerInt);
+    if (running) timerInt = setInterval(() => {
+      left--; t.textContent = `⏱ ${String(Math.floor(left / 60)).padStart(2, "0")}:${String(left % 60).padStart(2, "0")}`;
+      if (left <= 0) { clearInterval(timerInt); t.classList.add("done"); t.textContent = "⏱ TIME!"; FX.sfx("bell"); }
+    }, 1000);
+  };
+}
+
+// ---------- Composant : dire une phrase / un mot ----------
+function speakCard({ text, day, activity, item, trap = null, small = false, showFr = "" }) {
+  const id = "c" + Math.random().toString(36).slice(2);
+  const b = DB.best(day, activity, item);
+  const words = text.split(/\s+/).map(w => `<span class="w">${esc(w)}</span>`).join(" ");
+  return `<div class="card speak ${small ? "small" : ""}" id="${id}" data-text="${esc(text)}" data-day="${day}" data-act="${activity}" data-item="${esc(item)}" data-trap="${esc(trap || "")}">
+    <div class="say">${words}</div>${showFr ? `<div class="fr help">${esc(showFr)}</div>` : ""}
+    <div class="row">
+      <button class="btn listen" title="Listen">🔊</button>
+      <button class="btn slow" title="Slow">🐢</button>
+      ${S.canRecognize ? `<button class="btn mic">🎙️ ${small ? "" : "SAY IT!"}</button>`
+        : `<button class="btn ok">👍</button><button class="btn ko">🔁</button>`}
+      <span class="stars">${b != null ? starStr(S.stars(b)) : ""}</span>
+    </div>
+    <div class="heard"></div>
+  </div>`;
+}
+function bindSpeakCards(root) {
+  root.querySelectorAll(".card.speak").forEach(card => {
+    const text = card.dataset.text, day = +card.dataset.day, act = card.dataset.act, item = card.dataset.item, trap = card.dataset.trap;
+    const isWord = act === "word" || act === "pair";
+    const out = card.querySelector(".heard"), st = card.querySelector(".stars");
+    card.querySelector(".listen").onclick = () => S.speak(text, 0.9);
+    card.querySelector(".slow").onclick = () => S.speak(text, 0.55);
+    const done = (score, heard, detail) => {
+      DB.record(day, act, item, score, heard);
+      const bb = Math.max(score, DB.best(day, act, item) || 0);
+      st.textContent = starStr(S.stars(bb));
+      hit(score);
+      if (detail) card.querySelectorAll(".w").forEach((w, i) => { w.className = "w " + (detail[i]?.ok ? "ok" : "bad"); });
+    };
+    const mic = card.querySelector(".mic");
+    if (mic) mic.onclick = async () => {
+      if (mic.classList.contains("rec")) return;
+      mic.classList.add("rec"); out.textContent = "Listening… speak now!"; FX.sfx("ready");
+      try {
+        const alts = await S.listen();
+        mic.classList.remove("rec");
+        if (!alts.length) { out.textContent = "I didn't hear anything. Try again, louder!"; return; }
+        if (isWord) {
+          const r = S.scoreWord(text, trap || null, alts);
+          out.innerHTML = `I heard: <b>${esc(r.heard)}</b>` + (r.trap ? ` — that's <b>${esc(trap)}</b>, not <b>${esc(text)}</b>!` : "");
+          done(r.score, r.heard, null);
+        } else {
+          const r = S.scoreSentence(text, alts);
+          out.innerHTML = `I heard: <b>${esc(r.heard)}</b> · ${r.score}%`;
+          done(r.score, r.heard, r.words);
+        }
+      } catch (e) {
+        mic.classList.remove("rec");
+        out.textContent = e.message === "not-allowed" ? "Please allow the microphone (ask a parent)." :
+          e.message === "network" ? "No internet: the speech check needs a connection." : "Oops, try again.";
+      }
+    };
+    const ok = card.querySelector(".ok"), ko = card.querySelector(".ko");
+    if (ok) { ok.onclick = () => { out.textContent = "Parent says: good!"; done(100, "parent"); }; ko.onclick = () => { out.textContent = "Parent says: try again"; done(40, "parent"); }; }
+  });
+}
+
+// ---------- Composant : QCM ----------
+function quiz(qs, day, activity, readAloud = false) {
+  return qs.map((q, i) => {
+    const b = DB.best(day, activity, "q" + i);
+    return `<div class="card quiz" data-day="${day}" data-act="${activity}" data-i="${i}" data-ans="${q.answer}">
+      <div class="q">${i + 1}. ${esc(q.q)} ${readAloud ? `<button class="mini qsay">🔊</button>` : ""} <span class="stars">${b != null ? starStr(S.stars(b)) : ""}</span></div>
+      <div class="opts">${q.options.map((o, j) => `<button class="opt" data-j="${j}">${esc(o)}</button>`).join("")}</div>
+    </div>`;
+  }).join("");
+}
+function bindQuiz(root) {
+  root.querySelectorAll(".card.quiz").forEach(c => {
+    let tries = 0;
+    const day = +c.dataset.day, act = c.dataset.act, i = c.dataset.i, ans = +c.dataset.ans;
+    c.querySelector(".qsay")?.addEventListener("click", () => S.speak(c.querySelector(".q").firstChild.textContent.replace(/^\d+\.\s*/, "")));
+    c.querySelectorAll(".opt").forEach(o => o.onclick = () => {
+      if (c.classList.contains("solved")) return;
+      tries++;
+      if (+o.dataset.j === ans) {
+        o.classList.add("right"); c.classList.add("solved");
+        const score = tries === 1 ? 100 : tries === 2 ? 50 : 20;
+        DB.record(day, act, "q" + i, score, o.textContent);
+        c.querySelector(".stars").textContent = starStr(S.stars(Math.max(score, DB.best(day, act, "q" + i) || 0)));
+        hit(score);
+      } else { o.classList.add("wrong"); FX.sfx("miss"); combo = 0; }
+    });
+  });
+}
+
+// ---------- Écrans ----------
+function helpBtn() { return `<button class="btn help-toggle" title="Aide en français">🇫🇷 Help</button>`; }
+function bindHelp(root) { root.querySelectorAll(".help-toggle").forEach(b => b.onclick = () => root.classList.toggle("show-help")); }
+
+function homeScreen() {
+  current = null;
+  const key = DB.playerKey();
+  $app.innerHTML = `<div class="screen home">
+    <h1 class="logo">WORD<br>FIGHTER</h1>
+    <p class="sub">ENGLISH BOOTCAMP · 8 STAGES</p>
+    ${key ? `<p class="welcome">Welcome, <b>${esc(fighterName())}</b>! Choose your stage.</p>`
+      : `<p class="welcome warn">No player code yet. Ask a parent to open the player link.</p>`}
+    <div class="stages">
+      ${DAYS.map(d => {
+        const sc = stageScore(d), ko = sc >= KO_AT;
+        return `<a class="stage st${d.day} ${ko ? "ko" : ""}" href="#/day/${d.day}">
+          <span class="boss-mini">${d.boss.emoji}</span>
+          <span class="stage-n">STAGE ${d.day}</span>
+          <span class="stage-t">${esc(d.title)}</span>
+          <span class="stage-s">${ko ? "K.O. ✔" : sc ? sc + "%" : "NEW"}</span>
+        </a>`;
+      }).join("")}
+    </div>
+    <div class="foot"><a href="#/names">✏️ Names</a> · <a href="#/parent">👨‍👦 Parents</a></div>
+  </div>`;
+}
+
+function dayScreen(n) {
+  const d = dayOf(n); current = d;
+  $app.innerHTML = `<div class="screen stage-bg st${n}">
+    ${hud(d)}
+    <div class="arena">
+      <div class="fighter player">🥋</div>
+      <div class="vs">VS</div>
+      <div class="fighter boss-sprite">${d.boss.emoji}</div>
+    </div>
+    <div class="card intro"><b>${esc(bossName(d))}</b>: ${esc(d.boss.intro)} <div class="fr help">${esc(d.boss.introFr)} · Thème : ${esc(d.titleFr)}</div></div>
+    ${helpBtn()}
+    <div class="rounds">
+      ${PLAN.map((p, i) => `<a class="round" href="#/day/${n}/${p.id}">
+        <span class="r-i">${p.icon}</span><span class="r-n">ROUND ${i + 1}</span>
+        <span class="r-t">${esc(p.en)}</span><span class="r-m">${p.min} min</span>
+        <span class="fr help r-fr">${esc(p.fr)}</span></a>`).join("")}
+    </div>
+    <div class="foot"><a href="#/">◀ Stage select</a></div>
+  </div>`;
+  bindHelp($app.firstElementChild);
+}
+
+function actShell(d, p, body) {
+  const idx = PLAN.indexOf(p);
+  const next = PLAN[idx + 1];
+  return `<div class="screen stage-bg st${d.day}">
+    ${hud(d)}
+    <div class="act-head"><a href="#/day/${d.day}" class="back">◀</a><h2>${p.icon} ${esc(p.en)}</h2>${timerHtml(p.min)}${helpBtn()}</div>
+    <div class="act-body">${body}</div>
+    <div class="foot">${next ? `<a class="btn next" href="#/day/${d.day}/${next.id}">NEXT: ${esc(next.en)} ▶</a>` : `<a class="btn next" href="#/">STAGE SELECT ▶</a>`}</div>
+  </div>`;
+}
+
+function actScreen(n, id) {
+  const d = dayOf(n); current = d;
+  const p = PLAN.find(x => x.id === id);
+  if (!p) return dayScreen(n);
+  let body = "";
+  if (id === "warmup") {
+    const prev = n > 1 ? dayOf(n - 1) : null;
+    body = prev ? `<p class="lead">Remember yesterday? Say these again!</p>
+      ${prev.sentences.slice(0, 4).map(s => speakCard({ text: s, day: n, activity: "review", item: s })).join("")}
+      ${speakCard({ text: prev.sound.twister, day: n, activity: "review", item: prev.sound.twister })}`
+      : `<p class="lead">First stage! Listen and repeat these words to warm up your mouth.</p>
+      ${["Hello", "Thank you", "Yes, please", "Good morning", "My name is ..."].map(s => speakCard({ text: s, day: n, activity: "review", item: s, small: true })).join("")}`;
+  } else if (id === "sound") {
+    const s = d.sound;
+    body = `<div class="card tip"><h3>${esc(s.name)} <span class="ipa">${esc(s.ipa)}</span></h3><div class="fr help">${esc(s.tip)}</div>
+        <p class="hint">Tap 🇫🇷 Help for the secret technique.</p></div>
+      <h3 class="sec">1 · TRAINING</h3><div class="grid">${s.words.map(w => speakCard({ text: w, day: n, activity: "word", item: w, small: true })).join("")}</div>
+      <h3 class="sec">2 · EAR BATTLE <small>Listen: which word is it?</small></h3>
+      ${s.pairs.map((pr, i) => `<div class="card ear" data-i="${i}"><button class="btn play">🔊 PLAY</button>
+        <button class="opt" data-w="${esc(pr[0])}">${esc(pr[0])}</button><button class="opt" data-w="${esc(pr[1])}">${esc(pr[1])}</button><span class="stars"></span></div>`).join("")}
+      <h3 class="sec">3 · MOUTH BATTLE <small>Say each word. Don't fall into the trap!</small></h3>
+      ${s.pairs.map(pr => `<div class="pair">${speakCard({ text: pr[0], day: n, activity: "pair", item: pr[0], trap: pr[1], small: true })}${speakCard({ text: pr[1], day: n, activity: "pair", item: pr[1], trap: pr[0], small: true })}</div>`).join("")}`;
+  } else if (id === "speak") {
+    body = `<p class="lead">Listen 🔊, then SAY IT! Green words = hit. Red words = try again.</p>
+      ${d.sentences.map(s => speakCard({ text: s, day: n, activity: "speak", item: s })).join("")}`;
+  } else if (id === "break") {
+    body = `<div class="card center"><div class="big">🧃</div><h3>BREAK TIME!</h3>
+      <p>Stand up! Do 10 jumping jacks and count in English: one, two, three…</p>
+      <p>Drink some water. No screens for 10 minutes!</p>
+      <div class="fr help">Pause de 10 minutes : bouger, boire de l'eau, pas d'écran. Lance le minuteur en haut.</div></div>`;
+  } else if (id === "listen") {
+    const L = d.listening;
+    body = `<div class="card center"><h3>🎧 ${esc(L.title)}</h3>
+        <p>Listen to the story. Don't look at the text! You can listen 3 times.</p>
+        <button class="btn big play-story">▶ PLAY</button> <button class="btn slow-story">🐢 SLOW</button> <button class="btn stop-story">⏹</button>
+        <div class="plays">Plays: <b>0</b>/3</div>
+        <div class="fr help">Écoute l'histoire sans lire le texte (3 écoutes maximum), puis réponds aux questions. Le texte apparaît à la fin.</div></div>
+      <div class="qs">${quiz(L.questions, n, "listen", true)}</div>
+      <button class="btn reveal">📜 Show the text</button><div class="card transcript hidden">${esc(L.text)}</div>`;
+  } else if (id === "read") {
+    const R = d.reading;
+    const sents = R.text.match(/[^.!?]+[.!?]+['"]?/g) || [R.text];
+    body = `<div class="card reading"><h3>📖 ${esc(R.title)}</h3>
+        <p class="hint">Read it alone first. Tap a sentence to hear it. 🎙️ = read it aloud.</p>
+        ${sents.map(s => s.trim()).map(s => `<div class="sent"><span class="stxt">${esc(s)}</span>
+          <button class="mini ssay">🔊</button>${S.canRecognize ? `<button class="mini sread" data-s="${esc(s)}">🎙️</button>` : ""}<span class="sres"></span></div>`).join("")}</div>
+      <div class="card vocab"><h3>WORD BANK</h3>${R.vocab.map(([en, fr]) => `<span class="chip" title="${esc(fr)}"><b>${esc(en)}</b> <span class="fr help">= ${esc(fr)}</span></span>`).join(" ")}</div>
+      <div class="qs">${quiz(R.questions, n, "read")}</div>`;
+  } else if (id === "challenge") {
+    const C = d.challenge;
+    body = `<h3 class="sec">TONGUE TWISTER</h3>${speakCard({ text: d.sound.twister, day: n, activity: "twister", item: d.sound.twister })}
+      <h3 class="sec">MISSION</h3>
+      <div class="card"><p><b>${esc(C.en)}</b></p><div class="fr help">${esc(C.fr)}</div>
+        <p class="hint">Useful phrases:</p>${C.model.map(m => `<div class="sent"><span class="stxt">${esc(m)}</span><button class="mini ssay">🔊</button></div>`).join("")}</div>
+      <div class="card center rec-card"><h3>🎤 RECORD YOURSELF</h3>
+        <button class="btn rec-start">🔴 REC</button> <button class="btn rec-stop" disabled>⏹ STOP</button> <button class="btn rec-play" disabled>▶ PLAY</button>
+        ${n > 1 ? `<button class="btn rec-day1">⏪ Day 1</button>` : ""}<div class="rec-status"></div>
+        <div class="fr help">Enregistre-toi pendant la mission. L'enregistrement reste sur le téléphone. Au jour 8, compare avec le jour 1 !</div></div>
+      <div class="card center"><h3>PARENT JUDGE</h3><p>How was the mission?</p>
+        <button class="btn judge" data-s="40">⭐</button> <button class="btn judge" data-s="75">⭐⭐</button> <button class="btn judge" data-s="100">⭐⭐⭐</button>
+        <div class="fr help">Parent : note la mission (aisance, prononciation, effort). Sois généreux sur l'effort !</div></div>`;
+  } else if (id === "wrapup") {
+    const sc = stageScore(d), ko = sc >= KO_AT;
+    body = `<div class="card center result ${ko ? "win" : ""}">
+        <div class="big">${ko ? "K.O.!" : esc(d.boss.emoji)}</div>
+        <h3>${ko ? `YOU WIN! ${esc(bossName(d))} is down!` : `${esc(bossName(d))} is still standing!`}</h3>
+        <p>Stage score: <b>${sc}%</b> ${ko ? "" : `(K.O. at ${KO_AT}%)`}</p></div>
+      <div class="card"><table class="scores">${GROUPS.map(g => { const v = groupScore(d, g.id); return `<tr><td>${g.label}</td><td>${starStr(S.stars(v))}</td><td>${v}%</td></tr>`; }).join("")}</table></div>
+      <div class="card"><h3>3 NEW WORDS I LEARNED</h3>${[0, 1, 2].map(i => `<input class="learned" data-i="${i}" placeholder="word ${i + 1}" value="${esc((JSON.parse(localStorage.getItem("e4k_learned_" + n) || "[]"))[i] || "")}">`).join("")}
+        <div class="fr help">${ko ? "Bravo ! Stage terminé." : "Refais les rounds où tu as peu d'étoiles pour mettre le boss K.O."}</div></div>`;
+    if (ko) setTimeout(() => { FX.flash("K.O.!", "good", "YOU WIN"); FX.sfx("win"); }, 300);
+  }
+  $app.innerHTML = actShell(d, p, body);
+  const root = $app.firstElementChild;
+  bindHelp(root); bindTimer(root); bindSpeakCards(root); bindQuiz(root);
+  root.querySelectorAll(".ssay").forEach(b => b.onclick = () => S.speak(b.parentElement.querySelector(".stxt").textContent));
+  root.querySelectorAll(".stxt").forEach(t => t.onclick = () => S.speak(t.textContent));
+  root.querySelectorAll(".sread").forEach(b => b.onclick = async () => {
+    const res = b.parentElement.querySelector(".sres"); b.classList.add("rec"); res.textContent = "…";
+    try {
+      const alts = await S.listen(); b.classList.remove("rec");
+      const r = S.scoreSentence(b.dataset.s, alts);
+      res.textContent = alts.length ? ` ${starStr(S.stars(r.score))} ${r.score}%` : " I didn't hear you.";
+      if (alts.length) { DB.record(n, "readaloud", b.dataset.s, r.score, r.heard); hit(r.score); }
+    } catch (e) { b.classList.remove("rec"); res.textContent = " Oops, try again."; }
+  });
+  // Ear battle
+  root.querySelectorAll(".card.ear").forEach(c => {
+    const pr = d.sound.pairs[+c.dataset.i]; let target = null, tries = 0;
+    const st = c.querySelector(".stars"); const b0 = DB.best(n, "ear", pr.join("/")); if (b0 != null) st.textContent = starStr(S.stars(b0));
+    c.querySelector(".play").onclick = () => { if (!target) target = pr[Math.random() < 0.5 ? 0 : 1]; S.speak(target, 0.8); };
+    c.querySelectorAll(".opt").forEach(o => o.onclick = () => {
+      if (!target) { FX.flash("PRESS PLAY!", "bad"); return; }
+      tries++;
+      const ok = o.dataset.w === target;
+      o.classList.add(ok ? "right" : "wrong");
+      const score = ok ? (tries === 1 ? 100 : 50) : 0;
+      if (ok || tries === 1) DB.record(n, "ear", pr.join("/"), score, o.dataset.w);
+      if (ok) { st.textContent = starStr(S.stars(Math.max(score, DB.best(n, "ear", pr.join("/")) || 0))); hit(score); setTimeout(() => { target = null; tries = 0; c.querySelectorAll(".opt").forEach(x => x.classList.remove("right", "wrong")); }, 1200); }
+      else { FX.sfx("miss"); combo = 0; }
+    });
+  });
+  // Écoute de l'histoire
+  const play = root.querySelector(".play-story");
+  if (play) {
+    let plays = 0;
+    const go = async (rate) => {
+      if (plays >= 3) { FX.flash("3 PLAYS MAX", "bad"); return; }
+      plays++; root.querySelector(".plays b").textContent = plays;
+      await S.speak(d.listening.text, rate);
+    };
+    play.onclick = () => go(0.85);
+    root.querySelector(".slow-story").onclick = () => go(0.65);
+    root.querySelector(".stop-story").onclick = () => S.stopSpeaking();
+    root.querySelector(".reveal").onclick = () => root.querySelector(".transcript").classList.toggle("hidden");
+  }
+  // Enregistrement + juge parent
+  bindRecorder(root, n);
+  root.querySelectorAll(".judge").forEach(b => b.onclick = () => { DB.record(n, "challenge", "mission", +b.dataset.s, "parent"); hit(+b.dataset.s); });
+  root.querySelectorAll(".learned").forEach(inp => inp.onchange = () => {
+    const arr = JSON.parse(localStorage.getItem("e4k_learned_" + n) || "[]"); arr[+inp.dataset.i] = inp.value;
+    localStorage.setItem("e4k_learned_" + n, JSON.stringify(arr));
+    if (inp.value.trim()) DB.record(n, "learned", "w" + inp.dataset.i, 100, inp.value.trim());
+  });
+  window.scrollTo(0, 0);
+  FX.roundIntro(`ROUND ${PLAN.indexOf(p) + 1}`, id === "break" ? "REST!" : id === "wrapup" ? "RESULTS" : "FIGHT!");
+}
+
+function bindRecorder(root, day) {
+  const start = root.querySelector(".rec-start"); if (!start) return;
+  const stop = root.querySelector(".rec-stop"), play = root.querySelector(".rec-play"), status = root.querySelector(".rec-status");
+  let mr = null, chunks = [];
+  FX.getRecording(day).then(b => { if (b) { play.disabled = false; status.textContent = "Saved recording found."; } });
+  start.onclick = async () => {
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      mr = new MediaRecorder(stream); chunks = [];
+      mr.ondataavailable = e => chunks.push(e.data);
+      mr.onstop = async () => {
+        stream.getTracks().forEach(t => t.stop());
+        const blob = new Blob(chunks, { type: mr.mimeType || "audio/webm" });
+        await FX.saveRecording(day, blob); play.disabled = false; status.textContent = "Saved! Press PLAY.";
+      };
+      mr.start(); start.disabled = true; stop.disabled = false; status.textContent = "🔴 Recording…";
+    } catch (e) { status.textContent = "Microphone not available."; }
+  };
+  stop.onclick = () => { mr?.stop(); start.disabled = false; stop.disabled = true; };
+  play.onclick = async () => { const b = await FX.getRecording(day); if (b) new Audio(URL.createObjectURL(b)).play(); };
+  root.querySelector(".rec-day1")?.addEventListener("click", async () => {
+    const b = await FX.getRecording(1); if (b) new Audio(URL.createObjectURL(b)).play(); else status.textContent = "No Day 1 recording.";
+  });
+}
+
+function namesScreen() {
+  current = null;
+  const c = customNames();
+  $app.innerHTML = `<div class="screen home"><h2 class="logo small">FIGHTER NAMES</h2>
+    <div class="card"><label>Your fighter 🥋<input id="n-fighter" value="${esc(c.fighter || "")}" placeholder="${esc(DB.playerName())}"></label>
+    ${DAYS.map(d => `<label>Stage ${d.day} boss ${d.boss.emoji}<input id="n-boss${d.day}" value="${esc(c["boss" + d.day] || "")}" placeholder="${esc(d.boss.name)}"></label>`).join("")}
+    <button class="btn" id="n-save">💾 SAVE</button>
+    <p class="hint">Names stay on this phone.</p></div>
+    <div class="foot"><a href="#/">◀ Stage select</a></div></div>`;
+  document.getElementById("n-save").onclick = () => {
+    const o = { fighter: document.getElementById("n-fighter").value.trim().slice(0, 24) };
+    DAYS.forEach(d => o["boss" + d.day] = document.getElementById("n-boss" + d.day).value.trim().slice(0, 24));
+    localStorage.setItem("e4k_names", JSON.stringify(o)); FX.flash("SAVED!", "good"); location.hash = "#/";
+  };
+}
+
+function parentScreen() {
+  current = null;
+  const key = DB.playerKey() || "";
+  const link = key ? `${location.origin}${location.pathname}?k=${key}` : "";
+  $app.innerHTML = `<div class="screen parent">
+    <h2>Espace parent</h2>
+    <div class="card"><h3>Joueur</h3>
+      <p>Prénom (lu dans la base) : <b>${esc(DB.playerName())}</b></p>
+      <label>Code joueur<input id="p-key" value="${esc(key)}" placeholder="collez le code reçu"></label>
+      <button class="btn" id="p-savekey">Enregistrer le code</button>
+      ${link ? `<p class="hint">Lien à ouvrir sur un autre appareil pour retrouver la progression : <br><code>${esc(link)}</code></p>` : ""}
+      <p class="hint">Envois en attente : ${DB.pendingCount()} · <button class="mini" id="p-sync">🔄 Synchroniser</button></p></div>
+    <div class="card"><h3>Voix et micro</h3>
+      <label>Accent <select id="p-accent"><option value="en-GB">Britannique (en-GB)</option><option value="en-US">Américain (en-US)</option></select></label>
+      <p>Reconnaissance vocale : ${S.canRecognize ? "✅ disponible" : "❌ indisponible sur ce navigateur (utilisez Chrome sur Android). Le parent jugera avec 👍/🔁."}</p>
+      <button class="btn" id="p-test">🎙️ Tester le micro</button> <span id="p-testres"></span></div>
+    <div class="card"><h3>Progression</h3><table class="scores"><tr><th>Jour</th>${GROUPS.map(g => `<th>${g.label}</th>`).join("")}<th>Total</th></tr>
+      ${DAYS.map(d => `<tr><td>${d.day}. ${esc(d.titleFr)}</td>${GROUPS.map(g => `<td>${groupScore(d, g.id)}%</td>`).join("")}<td><b>${stageScore(d)}%</b>${stageScore(d) >= KO_AT ? " ✔" : ""}</td></tr>`).join("")}</table></div>
+    <div class="card"><h3>Déroulé d'une séance (2 h)</h3><ol>${PLAN.map(p => `<li><b>${p.min} min</b> · ${p.icon} ${esc(p.fr)}</li>`).join("")}</ol>
+      <p class="hint">Asseyez-vous à côté de lui pour le round 7 (défi oral) : c'est vous l'adversaire et le juge.</p></div>
+    <div class="card"><h3>Fiabilité de la vérification de prononciation</h3>
+      <p>L'app utilise la reconnaissance vocale de Google intégrée à Chrome. Elle répond à la question « est-ce qu'un moteur anglophone a compris ce mot ? », pas « chaque son est-il parfait ? ».</p>
+      <ul><li><b>Fiable</b> pour repérer une phrase incompréhensible ou un mot oublié.</li>
+      <li><b>Trop gentille</b> parfois : le moteur devine les mots grâce au contexte. « I sink zat… » peut être compris « I think that » dans une phrase. Les paires minimales (un mot seul) sont plus exigeantes.</li>
+      <li><b>Parfois trop sévère</b> : voix d'enfant, bruit, micro loin, connexion lente.</li></ul>
+      <p>Utilisez le score comme un indicateur, et votre oreille comme juge final.</p></div>
+    <div class="foot"><a href="#/">◀ Retour</a></div></div>`;
+  const acc = document.getElementById("p-accent"); acc.value = S.getAccent(); acc.onchange = () => S.setAccent(acc.value);
+  document.getElementById("p-savekey").onclick = async () => {
+    if (!DB.setPlayerKey(document.getElementById("p-key").value)) return FX.flash("CODE ?", "bad");
+    await DB.loadPlayer(); await DB.syncDown(); parentScreen();
+  };
+  document.getElementById("p-sync").onclick = async () => { await DB.flush(); const ok = await DB.syncDown(); FX.flash(ok ? "SYNC OK" : "OFFLINE", ok ? "good" : "bad"); parentScreen(); };
+  document.getElementById("p-test").onclick = async () => {
+    const r = document.getElementById("p-testres"); r.textContent = "Dites « hello »…";
+    try { const a = await S.listen(); r.textContent = a.length ? "Entendu : " + a[0] : "Rien entendu."; } catch (e) { r.textContent = "Erreur : " + e.message; }
+  };
+}
+
+// ---------- Routeur ----------
+function route() {
+  S.stopSpeaking(); clearInterval(timerInt);
+  const parts = location.hash.replace(/^#\/?/, "").split("/").filter(Boolean);
+  if (parts[0] === "day" && +parts[1] >= 1 && +parts[1] <= 8) return parts[2] ? actScreen(+parts[1], parts[2]) : dayScreen(+parts[1]);
+  if (parts[0] === "parent") return parentScreen();
+  if (parts[0] === "names") return namesScreen();
+  homeScreen();
+}
+window.addEventListener("hashchange", route);
+
+(async function init() {
+  DB.captureKeyFromUrl();
+  route();
+  if (DB.playerKey()) {
+    await DB.loadPlayer(); await DB.flush(); await DB.syncDown();
+    route();
+  }
+  if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
+})();
