@@ -6,7 +6,7 @@ import * as FX from "./fx.js";
 
 const $app = document.getElementById("app");
 // Version de l'app web : à changer en même temps que version.json à chaque mise en ligne.
-const WEB_VERSION = "2026.12.09-3";
+const WEB_VERSION = "2026.12.09-4";
 const APK_RELEASE_API = "https://api.github.com/repos/HamzaBENAZOUZ/English4Kids/releases/tags/apk-latest";
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const dayOf = n => DAYS[n - 1];
@@ -219,6 +219,34 @@ export function youtubeId(url) {
   return m ? m[1] : null;
 }
 function libreTubePkg() { return localStorage.getItem("e4k_lt_pkg") || "com.github.libretube.debug"; }
+const NATIVE = !!(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform());
+const EF = NATIVE ? window.Capacitor.registerPlugin("EnglishFighter") : null;
+// Dans l'app native : bouton LibreTube via le pont natif, et fichiers partagés reçus d'Android.
+document.addEventListener("click", e => {
+  const a = e.target.closest && e.target.closest("[data-lt]");
+  if (a && EF) { e.preventDefault(); EF.openLibreTube({ videoId: a.dataset.lt, pkg: libreTubePkg() }).catch(() => {}); }
+  const x = e.target.closest && e.target.closest("a[target=_blank]");
+  if (x && EF && !a) { e.preventDefault(); EF.openUrl({ url: x.href }).catch(() => {}); }
+});
+async function pullSharedFiles() {
+  if (!EF) return;
+  try {
+    const r = await EF.getShared();
+    if (!r.files || !r.files.length) return;
+    const files = [];
+    for (const f of r.files) {
+      const blob = await (await fetch(window.Capacitor.convertFileSrc(f.path))).blob();
+      const ext = (f.name.split(".").pop() || "").toLowerCase();
+      const type = /^(mp4|m4v|webm|mkv|3gp)$/.test(ext) ? "video/" + (ext === "m4v" ? "mp4" : ext) : /^(m4a|mp3|opus|ogg)$/.test(ext) ? "audio/" + ext : /txt|vtt|srt/.test(ext) ? "text/plain" : blob.type;
+      files.push(new File([blob], f.name, { type }));
+    }
+    await FX.putInbox(files);
+    await EF.clearShared();
+    location.hash = "#/import";
+    if (location.hash === "#/import") importScreen();
+  } catch (e) { console.log("share import failed", e); }
+}
+if (EF) EF.addListener("shared", pullSharedFiles);
 function libreTubeIntent(id) {
   return `intent://www.youtube.com/watch?v=${id}#Intent;scheme=https;package=${libreTubePkg()};S.browser_fallback_url=${encodeURIComponent("https://github.com/HamzaBENAZOUZ/LibreTube/actions")};end`;
 }
@@ -227,7 +255,7 @@ function videoCard(day) {
   return `<div class="card center video"><h3>🎬 VIDEO · English subtitles</h3>
     <p>Watch the video of the day with English subtitles.</p>
     <a class="btn big" href="#/day/${day}/video">🎬 WATCH</a> <span class="vbadge" data-day="${day}">${id ? "" : "coming soon"}</span>
-    ${id ? `<div style="margin-top:10px"><a class="btn" href="${libreTubeIntent(id)}">📥 Download (LibreTube)</a></div>` : ""}
+    ${id ? `<div style="margin-top:10px"><a class="btn" href="${libreTubeIntent(id)}" data-lt="${id}">📥 Download (LibreTube)</a></div>` : ""}
     <div class="fr help">La vidéo s'ouvre dans le lecteur de l'app, sur un écran à part. Pour l'avion : « Download (LibreTube) » ouvre la vidéo dans LibreTube → Télécharger (qualité + sous-titres English) → onglet Téléchargements → ⋮ → « Send to English Fighter » → choisir English Fighter. La vidéo arrive ici, hors connexion.</div></div>`;
 }
 
@@ -249,7 +277,7 @@ async function videoScreen(n) {
       <p class="hint">📦 Offline video ✔</p>`;
   } else if (id) {
     body = `<div class="yt"><iframe src="https://www.youtube-nocookie.com/embed/${id}?cc_load_policy=1&cc_lang_pref=en&hl=en&rel=0&modestbranding=1&playsinline=1"
-      title="Video" allow="accelerometer; encrypted-media; gyroscope; picture-in-picture; fullscreen" allowfullscreen></iframe></div>
+      title="Video" referrerpolicy="strict-origin-when-cross-origin" allow="accelerometer; encrypted-media; gyroscope; picture-in-picture; fullscreen" allowfullscreen></iframe></div>
       <p class="hint">🌐 Online video. <span class="fr help">Pour l'avion, le parent doit importer le fichier de la vidéo dans l'espace Parents.</span></p>`;
   } else {
     body = `<div class="card center"><div class="big">🎬</div><p>Your video is coming soon!</p><div class="fr help">Le parent ajoute la vidéo dans l'espace Parents.</div></div>`;
@@ -337,6 +365,16 @@ async function checkUpdates() {
     const v = await (await fetch("version.json?t=" + Date.now(), { cache: "no-store" })).json();
     if (v.web && v.web !== WEB_VERSION) parts.push(`<p>🆕 New app version <b>${esc(v.web)}</b></p><button class="btn" id="upd-web">⬆️ UPDATE NOW</button>`);
   } catch (e) { parts.push(`<p>No internet: can't check the app version.</p>`); }
+  if (NATIVE) {
+    // App native : le contenu est dans l'APK, donc une nouvelle version = un nouvel APK.
+    try {
+      const v = await (await fetch("https://hamzabenazouz.github.io/English4Kids/version.json?t=" + Date.now(), { cache: "no-store" })).json();
+      box.innerHTML = `<div class="card center">${v.web && v.web !== WEB_VERSION
+        ? `<p>🆕 New version <b>${esc(v.web)}</b> (you have ${WEB_VERSION})</p><a class="btn" target="_blank" href="https://github.com/HamzaBENAZOUZ/English4Kids/releases/download/native-latest/english-fighter-native.apk">📥 DOWNLOAD THE NEW APP</a><div class="hint">Open the downloaded file to install it over this app. Your progress, names and photos are kept.</div>`
+        : "✅ You have the latest version!"}</div>`;
+    } catch (e) { box.innerHTML = `<div class="card center">No internet: can't check for updates.</div>`; }
+    return;
+  }
   const apk = localStorage.getItem("e4k_apk");
   try {
     const r = await (await fetch(APK_RELEASE_API, { cache: "no-store" })).json();
@@ -783,7 +821,7 @@ function route() {
   homeScreen();
 }
 window.addEventListener("hashchange", route);
-if ("speechSynthesis" in window) speechSynthesis.addEventListener?.("voiceschanged", () => { if (location.hash.startsWith("#/voice")) voiceScreen(); });
+window.addEventListener("e4k-voices", () => { if (location.hash.startsWith("#/voice")) voiceScreen(); });
 
 (async function init() {
   const u = new URL(location.href), apkV = u.searchParams.get("apk");
@@ -793,9 +831,10 @@ if ("speechSynthesis" in window) speechSynthesis.addEventListener?.("voiceschang
   route();
   loadPhotos().then(() => { if (Object.keys(PHOTOS).length) route(); }).catch(() => {});
   if (PH.enabled()) PH.load();
+  pullSharedFiles();
   if (DB.playerKey()) {
     await DB.loadPlayer(); personalize(DB.friends()); await DB.loadVideos(); await DB.flush(); await DB.syncDown();
     route();
   }
-  if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
+  if ("serviceWorker" in navigator && !NATIVE) navigator.serviceWorker.register("sw.js").catch(() => {});
 })();
