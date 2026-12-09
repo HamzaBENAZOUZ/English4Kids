@@ -197,12 +197,17 @@ export function youtubeId(url) {
   const m = String(url || "").match(/(?:youtu\.be\/|[?&]v=|\/shorts\/|\/embed\/|\/live\/)([A-Za-z0-9_-]{11})/);
   return m ? m[1] : null;
 }
+function libreTubePkg() { return localStorage.getItem("e4k_lt_pkg") || "com.github.libretube.debug"; }
+function libreTubeIntent(id) {
+  return `intent://www.youtube.com/watch?v=${id}#Intent;scheme=https;package=${libreTubePkg()};S.browser_fallback_url=${encodeURIComponent("https://github.com/HamzaBENAZOUZ/LibreTube/actions")};end`;
+}
 function videoCard(day) {
   const id = youtubeId(DB.videos()[day]);
   return `<div class="card center video"><h3>🎬 VIDEO · English subtitles</h3>
     <p>Watch the video of the day with English subtitles.</p>
     <a class="btn big" href="#/day/${day}/video">🎬 WATCH</a> <span class="vbadge" data-day="${day}">${id ? "" : "coming soon"}</span>
-    <div class="fr help">La vidéo s'ouvre dans le lecteur de l'app, sur un écran à part. Si le parent l'a importée, elle marche sans Internet (avion).</div></div>`;
+    ${id ? `<div style="margin-top:10px"><a class="btn" href="${libreTubeIntent(id)}">📥 Download (LibreTube)</a></div>` : ""}
+    <div class="fr help">La vidéo s'ouvre dans le lecteur de l'app, sur un écran à part. Pour l'avion : « Download (LibreTube) » ouvre la vidéo dans LibreTube → Télécharger (qualité + sous-titres English) → onglet Téléchargements → ⋮ → « Send to Word Fighter » → choisir Word Fighter. La vidéo arrive ici, hors connexion.</div></div>`;
 }
 
 async function videoScreen(n) {
@@ -487,6 +492,34 @@ function bindRecorder(root, day) {
   });
 }
 
+async function importScreen() {
+  current = null;
+  const inbox = await FX.getInbox();
+  const files = (inbox && inbox.files) || [];
+  const isSub = f => /\.(vtt|srt)(\.txt)?$/i.test(f.name) || /^text\//.test(f.type) || /subrip|vtt/.test(f.type);
+  const video = files.find(f => !isSub(f) && (/^(video|audio)\//.test(f.type) || /\.(mp4|webm|m4a|mkv|3gp)$/i.test(f.name)));
+  const sub = files.find(isSub);
+  const vid = video && (video.name.match(/([A-Za-z0-9_-]{11})\./) || [])[1];
+  const guess = Object.entries(DB.videos()).find(([d, u]) => youtubeId(u) === vid);
+  $app.innerHTML = `<div class="screen parent"><h2>📥 Import</h2>
+    ${!files.length ? `<div class="card">Nothing received. In LibreTube: Downloads → ⋮ → « Send to Word Fighter ».</div>` : `
+    <div class="card"><p>🎬 Video: <b>${video ? esc(video.name) + " (" + Math.round(video.size / 1e6) + " MB)" : "—"}</b></p>
+      <p>💬 Subtitles: <b>${sub ? esc(sub.name) : "— (choisissez « English » dans le téléchargement LibreTube)"}</b></p>
+      <label>Jour <select id="imp-day">${DAYS.map(d => `<option value="${d.day}" ${guess && +guess[0] === d.day ? "selected" : ""}>Jour ${d.day} · ${esc(d.titleFr)}</option>`).join("")}</select></label>
+      ${guess ? `<p class="hint">Jour reconnu automatiquement grâce au lien YouTube.</p>` : ""}
+      <button class="btn" id="imp-go" ${video ? "" : "disabled"}>✅ Importer</button> <span id="imp-res"></span></div>`}
+    <div class="foot"><a href="#/">◀ Retour</a></div></div>`;
+  const go = document.getElementById("imp-go"); if (!go) return;
+  go.onclick = async () => {
+    const day = +document.getElementById("imp-day").value;
+    document.getElementById("imp-res").textContent = "⏳…";
+    const m = (await FX.getMedia(day)) || {};
+    const subs = sub ? FX.srtToVtt(await sub.text()) : m.subs;
+    try { await FX.saveMedia(day, { video, subs, name: video.name }); } catch (e) { document.getElementById("imp-res").textContent = "Espace insuffisant ?"; return; }
+    await FX.clearInbox(); FX.flash("SAVED!", "good"); location.hash = `#/day/${day}/video`;
+  };
+}
+
 function namesScreen() {
   current = null;
   const c = customNames();
@@ -523,6 +556,8 @@ function parentScreen() {
         <label class="filebtn">💬 Sous-titres<input type="file" accept=".srt,.vtt,text/vtt" class="p-sfile" data-day="${d.day}" hidden></label>
         <button class="mini p-vdel" data-day="${d.day}">🗑</button> <span class="p-vstat" data-day="${d.day}">…</span></div></div>`).join("")}
       <button class="btn" id="p-vsave">💾 Enregistrer les liens</button> <span id="p-vres"></span>
+      <label style="margin-top:10px">Application LibreTube utilisée <select id="p-lt"><option value="com.github.libretube.debug">LibreTube Word Fighter (ton fork, build GitHub Actions)</option><option value="com.github.libretube">LibreTube officiel (F-Droid)</option></select></label>
+      <p class="hint">Mode avion avec ton LibreTube : bouton « Download (LibreTube) » du round Écoute → Télécharger (qualité + sous-titres English) → Téléchargements → ⋮ → « Send to Word Fighter » → Word Fighter. Le jour est reconnu automatiquement si le lien YouTube est renseigné ci-dessus.</p>
       <p class="hint">Les liens sont enregistrés dans la base ; les fichiers restent dans le téléphone (pas assez de place dans la base, et inutile en avion). Pour obtenir le fichier et les sous-titres, téléchargez-les avec l'outil de votre choix (par exemple LibreTube, puis exportez le fichier).</p></div>
     <div class="card"><h3>Voix et micro</h3>
       <label>Accent <select id="p-accent"><option value="en-GB">Britannique (en-GB)</option><option value="en-US">Américain (en-US)</option></select></label>
@@ -605,6 +640,7 @@ function parentScreen() {
     }
     res.textContent = bad ? `${bad} lien(s) non reconnu(s).` : ok ? "✅ Enregistré dans la base." : "Enregistré sur le téléphone (base injoignable).";
   };
+  const lt = document.getElementById("p-lt"); lt.value = libreTubePkg(); lt.onchange = () => localStorage.setItem("e4k_lt_pkg", lt.value);
   const acc = document.getElementById("p-accent"); acc.value = S.getAccent(); acc.onchange = () => S.setAccent(acc.value);
   document.getElementById("p-savekey").onclick = async () => {
     if (!DB.setPlayerKey(document.getElementById("p-key").value)) return FX.flash("CODE ?", "bad");
@@ -624,6 +660,7 @@ function route() {
   if (parts[0] === "day" && +parts[1] >= 1 && +parts[1] <= 8) return parts[2] === "video" ? videoScreen(+parts[1]) : parts[2] ? actScreen(+parts[1], parts[2]) : dayScreen(+parts[1]);
   if (parts[0] === "parent") return parentScreen();
   if (parts[0] === "names") return namesScreen();
+  if (parts[0] === "import") return importScreen();
   homeScreen();
 }
 window.addEventListener("hashchange", route);
