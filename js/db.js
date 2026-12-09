@@ -150,3 +150,13 @@ export async function accountName() {
 export function logout() {
   ["e4k_player_key","e4k_player_name","e4k_progress","e4k_queue","e4k_friends","e4k_names","e4k_fighters_synced","e4k_account"].forEach(k => localStorage.removeItem(k));
 }
+
+// ---- Réglages d'accueil (titre + logo), table fighter_settings
+export async function getSettings() {
+  const k = playerKey(); if (!k) return null;
+  try { const r = await rpc("fighter_get_settings", { p_key: k }); return (r && r[0]) || {}; } catch { return null; }
+}
+export async function setSettings(title, logo = null, setLogo = false) {
+  const k = playerKey(); if (!k) return false;
+  try { return await rpc("fighter_set_settings", { p_key: k, p_title: title || null, p_logo: logo, p_set_logo: setLogo }); } catch { return false; }
+}

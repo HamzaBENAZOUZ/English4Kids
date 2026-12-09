@@ -6,7 +6,7 @@ import * as FX from "./fx.js";
 
 const $app = document.getElementById("app");
 // Version de l'app web : à changer en même temps que version.json à chaque mise en ligne.
-const WEB_VERSION = "2026.12.09-6";
+const WEB_VERSION = "2026.12.09-7";
 const APK_RELEASE_API = "https://api.github.com/repos/HamzaBENAZOUZ/English4Kids/releases/tags/apk-latest";
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const dayOf = n => DAYS[n - 1];
@@ -18,7 +18,7 @@ function bossName(d) { return customNames()["boss" + d.day] || d.boss.name; }
 // Photos personnalisées (chargées au démarrage) : clé "fighter" ou "boss1".."boss8"
 const PHOTOS = {};
 async function loadPhotos() {
-  for (const k of ["fighter", ...DAYS.map(d => "boss" + d.day)]) {
+  for (const k of ["logo", "fighter", ...DAYS.map(d => "boss" + d.day)]) {
     const b = await FX.getPhoto(k);
     if (PHOTOS[k]) URL.revokeObjectURL(PHOTOS[k]);
     if (b) PHOTOS[k] = URL.createObjectURL(b); else delete PHOTOS[k];
@@ -51,6 +51,21 @@ async function syncFighters() {
     else await FX.deletePhoto(r.slot);
   }
   localStorage.setItem("e4k_names", JSON.stringify(c));
+  await loadPhotos();
+}
+// Titre et logo de l'accueil, modifiables dans Parents → Accueil
+const homeTitle = () => localStorage.getItem("e4k_title") || "";
+function logoHtml(id) {
+  const t = homeTitle();
+  if (PHOTOS.logo) return `<h1 class="logo has-img"${id ? ` id="${id}" title="Check for updates"` : ""}><img src="${PHOTOS.logo}" alt="${esc(t || "English Fighter")}"></h1>${t ? `<p class="home-title">${esc(t)}</p>` : ""}`;
+  const words = (t || "ENGLISH FIGHTER").toUpperCase().split(/\s+/);
+  const half = Math.ceil(words.length / 2);
+  return `<h1 class="logo"${id ? ` id="${id}" title="Check for updates"` : ""}>${esc(words.slice(0, half).join(" "))}${words.length > 1 ? "<br>" + esc(words.slice(half).join(" ")) : ""}</h1>`;
+}
+async function syncSettings() {
+  const r = await DB.getSettings(); if (!r) return;
+  if (r.title) localStorage.setItem("e4k_title", r.title); else localStorage.removeItem("e4k_title");
+  if (r.logo) await FX.savePhoto("logo", await (await fetch(r.logo)).blob()); else await FX.deletePhoto("logo");
   await loadPhotos();
 }
 function avatar(key, emoji) {
@@ -363,7 +378,7 @@ function homeScreen() {
   current = null;
   const key = DB.playerKey();
   $app.innerHTML = `<div class="screen home">
-    <h1 class="logo" id="logo" title="Check for updates">ENGLISH<br>FIGHTER</h1>
+    ${logoHtml("logo")}
     <p class="ver">v${WEB_VERSION}${localStorage.getItem("e4k_apk") ? " · APK " + localStorage.getItem("e4k_apk") : ""} · tap the logo to check for updates</p>
     <div id="update-box"></div>
     <p class="sub">ENGLISH BOOTCAMP · 8 STAGES</p>
@@ -756,6 +771,13 @@ function parentScreen() {
       <label style="margin-top:10px">Application LibreTube utilisée <select id="p-lt"><option value="com.github.libretube.debug">LibreTube English Fighter (ton fork, build GitHub Actions)</option><option value="com.github.libretube">LibreTube officiel (F-Droid)</option></select></label>
       <p class="hint">Mode avion avec ton LibreTube : bouton « Download (LibreTube) » du round Écoute → Télécharger (qualité + sous-titres English) → Téléchargements → ⋮ → « Send to English Fighter » → English Fighter. Le jour est reconnu automatiquement si le lien YouTube est renseigné ci-dessus.</p>
       <p class="hint">Les liens sont enregistrés dans la base ; les fichiers restent dans le téléphone (pas assez de place dans la base, et inutile en avion). Pour obtenir le fichier et les sous-titres, téléchargez-les avec l'outil de votre choix (par exemple LibreTube, puis exportez le fichier).</p></div>
+    <div class="card"><h3>🏠 Accueil : nom et logo</h3>
+      <label>Nom affiché à l'accueil<input id="p-title" value="${esc(homeTitle())}" placeholder="ENGLISH FIGHTER"></label>
+      <div class="row">${PHOTOS.logo ? `<img src="${PHOTOS.logo}" alt="" style="max-height:70px;max-width:160px">` : ""}
+        <label class="filebtn">🖼️ Nouveau logo<input type="file" accept="image/*" id="p-logo" hidden></label>
+        ${PHOTOS.logo ? `<button class="mini" id="p-logodel">🗑 Logo d'origine</button>` : ""}</div>
+      <button class="btn" id="p-titlesave">💾 Enregistrer le nom</button> <span id="p-titleres"></span>
+      <p class="hint">Enregistrés dans la base : tu les retrouves sur tous tes appareils. L'icône sur l'écran d'accueil du téléphone reste celle de l'APK.</p></div>
     <div class="card"><h3>Voix et micro</h3><p><a class="btn" href="#/voice">🗣️ Choisir la voix et la vitesse</a></p>
       <label>Accent <select id="p-accent"><option value="en-GB">Britannique (en-GB)</option><option value="en-US">Américain (en-US)</option></select></label>
       <p>Reconnaissance vocale : ${S.canRecognize ? "✅ disponible" : "❌ indisponible sur ce navigateur (utilisez Chrome sur Android). Le parent jugera avec 👍/🔁."}</p>
@@ -839,6 +861,23 @@ function parentScreen() {
   };
   const lt = document.getElementById("p-lt"); lt.value = libreTubePkg(); lt.onchange = () => localStorage.setItem("e4k_lt_pkg", lt.value);
   const acc = document.getElementById("p-accent"); acc.value = S.getAccent(); acc.onchange = () => S.setAccent(acc.value);
+  const blobToUrl = b => new Promise(r => { const fr = new FileReader(); fr.onload = () => r(fr.result); fr.readAsDataURL(b); });
+  document.getElementById("p-titlesave").onclick = async () => {
+    const t = document.getElementById("p-title").value.trim();
+    if (t) localStorage.setItem("e4k_title", t); else localStorage.removeItem("e4k_title");
+    const ok = await DB.setSettings(t);
+    document.getElementById("p-titleres").textContent = ok ? "✅ enregistré" : "✅ enregistré sur ce téléphone (base injoignable)";
+  };
+  document.getElementById("p-logo").onchange = async ev => {
+    const f = ev.target.files[0]; if (!f) return;
+    try { await FX.savePhoto("logo", await FX.fitImage(f)); } catch (e) { FX.flash("ERROR", "bad"); return; }
+    await loadPhotos(); FX.flash("LOGO!", "good");
+    const b = await FX.getPhoto("logo");
+    DB.setSettings(document.getElementById("p-title").value.trim(), b ? await blobToUrl(b) : null, true);
+    parentScreen();
+  };
+  const ld = document.getElementById("p-logodel");
+  if (ld) ld.onclick = async () => { await FX.deletePhoto("logo"); await loadPhotos(); DB.setSettings(homeTitle(), null, true); parentScreen(); };
   const sp = document.getElementById("p-setpass");
   if (sp) {
     sp.onclick = async () => {
@@ -867,7 +906,7 @@ function loginScreen(mode = "login") {
   current = null;
   const su = mode === "signup";
   $app.innerHTML = `<div class="screen login">
-    <h1 class="logo">ENGLISH<br>FIGHTER</h1>
+    ${logoHtml()}
     <div class="card login-card"><h2>${su ? "NEW FIGHTER" : "PLAYER LOGIN"}</h2>
       <form id="l-form" autocomplete="on">
         ${su ? `<label>Prénom du joueur<input id="l-name" autocomplete="given-name" required></label>` : ""}
@@ -892,7 +931,7 @@ function loginScreen(mode = "login") {
     }
     FX.flash("READY? FIGHT!", "good");
     await DB.loadPlayer(); personalize(DB.friends()); await DB.loadVideos(); await DB.syncDown();
-    await syncFighters().catch(() => {});
+    await syncFighters().catch(() => {}); await syncSettings().catch(() => {});
     location.hash = "#/"; route();
   };
 }
@@ -924,7 +963,7 @@ window.addEventListener("e4k-voices", () => { if (location.hash.startsWith("#/vo
   pullSharedFiles();
   if (DB.playerKey()) {
     await DB.loadPlayer(); personalize(DB.friends()); await DB.loadVideos(); await DB.flush(); await DB.syncDown();
-    await loadPhotos().catch(() => {}); await syncFighters().catch(() => {});
+    await loadPhotos().catch(() => {}); await syncFighters().catch(() => {}); await syncSettings().catch(() => {});
     route();
   }
   if ("serviceWorker" in navigator && !NATIVE) navigator.serviceWorker.register("sw.js").catch(() => {});

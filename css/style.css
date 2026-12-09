@@ -225,3 +225,6 @@ label.inline { display: flex; gap: 8px; align-items: center; }
 .login-card form { display:flex; flex-direction:column; gap:10px; }
 .login-card .btn.big { width:100%; font-size:1.2rem; }
 .login-card .warn { min-height:1.2em; margin:0; }
+.logo.has-img { transform:none; background:none; filter:none; -webkit-text-stroke:0; }
+.logo.has-img img { display:block; max-width:min(90vw, 520px); max-height:30vh; margin:0 auto; object-fit:contain; }
+.home-title { text-align:center; font-family:var(--font-title); font-size:clamp(20px, 6vw, 36px); margin:0 0 6px; }

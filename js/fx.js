@@ -106,6 +106,15 @@ export async function squarePhoto(file, size = 320) {
   return new Promise(res => c.toBlob(res, "image/jpeg", 0.85));
 }
 
+// Redimensionne une image en gardant ses proportions (logo), en PNG pour garder la transparence.
+export async function fitImage(file, max = 640) {
+  const bmp = await createImageBitmap(file);
+  const k = Math.min(1, max / Math.max(bmp.width, bmp.height));
+  const c = document.createElement("canvas"); c.width = Math.round(bmp.width * k); c.height = Math.round(bmp.height * k);
+  c.getContext("2d").drawImage(bmp, 0, 0, c.width, c.height);
+  return new Promise(res => c.toBlob(res, "image/png"));
+}
+
 export function special(name) {
   const d = document.createElement("div");
   d.className = "special-move";
