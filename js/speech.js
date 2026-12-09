@@ -110,13 +110,15 @@ function lcsMatch(target, heard) {
 }
 
 // Compare la phrase attendue avec les transcriptions. Renvoie le meilleur score (0-100) et le détail par mot.
-export function scoreSentence(target, alternatives) {
+// ignore : prénoms (non notés, car le moteur les écrit souvent autrement).
+export function scoreSentence(target, alternatives, ignore = []) {
+  const ig = new Set(ignore.flatMap(x => { const k = normalize(x).join(" "); return [k, k + "s"]; }));
   const tWords = target.split(/\s+/);           // mots affichés
-  const tNorm = tWords.map(w => normalize(w));   // chaque mot affiché peut donner 0..n mots normalisés
+  const tNorm = tWords.map(w => ig.has(normalize(w).join(" ")) ? [] : normalize(w)); // 0..n mots normalisés par mot affiché
   const flat = tNorm.flat();
   let best = { score: 0, ok: new Array(flat.length).fill(false), heard: alternatives[0] || "" };
   for (const alt of alternatives) {
-    const h = normalize(alt);
+    const h = normalize(alt).filter(w => !ig.has(w));
     const ok = lcsMatch(flat, h);
     const matched = ok.filter(Boolean).length;
     const extra = Math.max(0, h.length - flat.length);

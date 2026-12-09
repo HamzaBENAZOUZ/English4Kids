@@ -26,7 +26,7 @@ Projet partagé : seules des tables et fonctions préfixées `e4k_` sont utilis�
 
 - `e4k_learners` (code joueur secret → prénom) et `e4k_attempts` (chaque essai : jour, activité, élément, score, transcription).
 - RLS activé **sans aucune policy** : la clé publique ne peut pas lire les tables. L'app passe uniquement par des fonctions RPC qui exigent le code joueur (UUID).
-- Le prénom de l'enfant est dans la base, pas dans le code.
+- Le prénom de l'enfant et ceux de ses amis (colonne `friends`, insérés dans les histoires à la place de `{F1}`…`{F9}`) sont dans la base, pas dans le code.
 
 Voir les essais d'un joueur :
 ```sql
@@ -45,7 +45,13 @@ La reconnaissance vocale de Chrome/Android répond à « un moteur anglophone a-
 | Mot isolé d'une paire minimale (think/sink, ship/sheep) | Moyenne : plus exigeant, mais pas phonétique |
 | Voix d'enfant, bruit, micro éloigné | Faux négatifs possibles : refaire 1 ou 2 fois, puis l'adulte tranche |
 
-Pour une vraie note par phonème (précision, fluidité, prosodie), il faut un service dédié comme **Azure Pronunciation Assessment** (payant au-delà d'un quota gratuit, clé à garder côté serveur, par exemple dans une Edge Function Supabase). C'est une évolution possible. Même ces services sont moins précis sur les voix d'enfants.
+### Mode expert open source (analyse son par son)
+
+À activer dans l'espace parent. Un modèle de reconnaissance de **phonèmes** tourne dans le téléphone avec [Transformers.js](https://github.com/huggingface/transformers.js) : [robg/speako-phoneme-recognizer](https://huggingface.co/robg/speako-phoneme-recognizer) (wav2vec2 XLS-R 300M fine-tuné sur TIMIT, Apache-2.0, ~355 Mo quantifié, téléchargé une fois puis mis en cache). Il écrit les sons réellement prononcés en API (ex. `sɪŋk`), et `js/phoneme.js` les aligne avec la prononciation de référence ([CMUdict](https://github.com/cmusphinx/cmudict), BSD, dans `js/phonedict.js`). Contrairement à la reconnaissance de Chrome, il ne « corrige » pas avec le contexte : un TH dit S est vu comme un S.
+
+Limites : modèle entraîné sur des voix d'adultes américains (TIMIT), donc moins précis sur une voix d'enfant et plus strict sur l'accent britannique (des tolérances sont prévues pour le R final, t/d/ɾ, etc.) ; inventaire de 39 sons (pas de distinction /ʌ/–/ə/ ni /ɔ/–/ɑ/) ; analyse de 1 à 5 s sur un téléphone moyen. C'est un bon indicateur pour les sons ciblés (h, th, i/iː, r, æ, -ed, ɝ), pas un examen.
+
+Alternative payante encore plus complète : Azure Pronunciation Assessment.
 
 ## Développement
 

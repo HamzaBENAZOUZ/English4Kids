@@ -1,5 +1,6 @@
 // Contenu du bootcamp : 8 jours, niveau A1-A2, pour un enfant francophone de 11 ans.
 // Fil rouge : Sam, 11 ans, vit à Bristol avec son chien Biscuit.
+// {F1}..{F9} = prénoms des amis, lus dans la base (e4k_learners.friends) et insérés au démarrage.
 export const DAYS = [
   {
     day: 1, boss: { name: "Silent Ghost", emoji: "👻", intro: "He steals every H! Say your H loud to beat him.", introFr: "Le Fantôme Muet vole tous les H !" },
@@ -33,14 +34,14 @@ export const DAYS = [
       ]
     },
     reading: {
-      title: "A message from Lucy",
-      text: "Hello! I'm Lucy and I'm your new pen friend. I'm twelve and I live in Edinburgh, in Scotland. I've got red hair and green eyes. I haven't got any brothers or sisters, but I've got two cats, Pepper and Salt. My favourite colour is purple and my favourite food is pizza. I like reading and swimming. I don't like football. What about you? Write soon! Lucy",
+      title: "A message from {F3}",
+      text: "Hello! I'm {F3} and I'm your new pen friend. I'm twelve and I live in Edinburgh, in Scotland. I've got red hair and green eyes. I haven't got any brothers or sisters, but I've got two cats, Pepper and Salt. My favourite colour is purple and my favourite food is pizza. I like reading and swimming. I don't like football. What about you? Write soon! {F3}",
       vocab: [["pen friend", "correspondant(e)"], ["eyes", "yeux"], ["favourite", "préféré(e)"], ["write soon", "écris-moi vite"]],
       questions: [
-        { q: "Where does Lucy live?", options: ["In Scotland", "In Ireland", "In Wales"], answer: 0 },
-        { q: "What colour is Lucy's hair?", options: ["Brown", "Red", "Blond"], answer: 1 },
+        { q: "Where does {F3} live?", options: ["In Scotland", "In Ireland", "In Wales"], answer: 0 },
+        { q: "What colour is {F3}'s hair?", options: ["Brown", "Red", "Blond"], answer: 1 },
         { q: "How many cats has she got?", options: ["One", "Two", "Three"], answer: 1 },
-        { q: "What does Lucy NOT like?", options: ["Swimming", "Pizza", "Football"], answer: 2 }
+        { q: "What does {F3} NOT like?", options: ["Swimming", "Pizza", "Football"], answer: 2 }
       ]
     },
     challenge: {
@@ -61,7 +62,7 @@ export const DAYS = [
     },
     sentences: [
       "This is my school.",
-      "My best friend is called Tom.",
+      "My best friend is called {F1}.",
       "I think maths is fun.",
       "We have got English on Thursday.",
       "Thank you, Mrs Smith.",
@@ -71,7 +72,7 @@ export const DAYS = [
     ],
     listening: {
       title: "Sam's school day",
-      text: "Sam goes to Hillside School. He gets up at seven o'clock and walks to school with his best friend, Tom. Lessons start at nine. Sam's favourite subject is science, because they do experiments. He thinks maths is difficult, but his teacher, Mr Thomas, is very kind. At lunchtime, Sam and Tom play football in the playground. On Thursdays, they have art, and Sam paints pictures of Biscuit. School finishes at half past three.",
+      text: "Sam goes to Hillside School. He gets up at seven o'clock and walks to school with his best friend, {F1}. Lessons start at nine. Sam's favourite subject is science, because they do experiments. He thinks maths is difficult, but his teacher, Mr Thomas, is very kind. At lunchtime, Sam and {F1} play football in the playground. On Thursdays, they have art, and Sam paints pictures of Biscuit. School finishes at half past three.",
       questions: [
         { q: "What is the name of Sam's school?", options: ["Hillside School", "Bristol School", "Thomas School"], answer: 0 },
         { q: "How does Sam go to school?", options: ["By bus", "On foot", "By car"], answer: 1 },
@@ -82,13 +83,13 @@ export const DAYS = [
     },
     reading: {
       title: "The new student",
-      text: "On Monday, a new girl arrived in Sam's class. Her name was Maya and she came from India. She was shy and she didn't talk to anyone. At break time, she sat alone on a bench. Sam and Tom went to see her. 'Do you want to play with us?' asked Sam. Maya smiled. She was very good at football! Now the three friends play together every day. Maya is teaching them some words in Hindi.",
+      text: "On Monday, a new boy arrived in Sam's class. His name was {F2} and he came from Canada. He was shy and he didn't talk to anyone. At break time, he sat alone on a bench. Sam and {F1} went to see him. 'Do you want to play with us?' asked Sam. {F2} smiled. He was very good at football! Now the three friends play together every day. {F2} is teaching them some words in French.",
       vocab: [["shy", "timide"], ["alone", "seul(e)"], ["bench", "banc"], ["smiled", "a souri"]],
       questions: [
-        { q: "Where did Maya come from?", options: ["India", "Ireland", "Italy"], answer: 0 },
-        { q: "How did Maya feel at first?", options: ["Angry", "Shy", "Tired"], answer: 1 },
-        { q: "What was Maya good at?", options: ["Singing", "Maths", "Football"], answer: 2 },
-        { q: "What is Maya teaching her friends?", options: ["Hindi words", "Dance", "Cooking"], answer: 0 }
+        { q: "Where did {F2} come from?", options: ["Canada", "Ireland", "Italy"], answer: 0 },
+        { q: "How did {F2} feel at first?", options: ["Angry", "Shy", "Tired"], answer: 1 },
+        { q: "What was {F2} good at?", options: ["Singing", "Maths", "Football"], answer: 2 },
+        { q: "What is {F2} teaching his friends?", options: ["French words", "Dance", "Cooking"], answer: 0 }
       ]
     },
     challenge: {
@@ -167,7 +168,7 @@ export const DAYS = [
     ],
     listening: {
       title: "A walk in the forest",
-      text: "On Sunday morning, Sam, Hannah and their grandpa go for a walk in the forest with Biscuit. Grandpa knows a lot about animals. 'Look!' he says. 'A squirrel in that tree!' The squirrel is red and it has got a big tail. Then they walk to the river. They see two ducks and a lot of little frogs. Suddenly, Biscuit runs after a rabbit, but the rabbit is too fast. Biscuit comes back, wet and dirty. Everyone laughs.",
+      text: "On Sunday morning, Sam, Hannah and their grandpa go for a walk in the forest with Biscuit and Sam's friend {F4}. Grandpa knows a lot about animals. 'Look!' he says. 'A squirrel in that tree!' The squirrel is red and it has got a big tail. Then they walk to the river. They see two ducks and a lot of little frogs. Suddenly, Biscuit runs after a rabbit, but the rabbit is too fast. Biscuit comes back, wet and dirty. Everyone laughs.",
       questions: [
         { q: "Who goes for a walk with Sam and Hannah?", options: ["Their grandpa", "Their mum", "Their teacher"], answer: 0 },
         { q: "What colour is the squirrel?", options: ["Grey", "Brown", "Red"], answer: 2 },
@@ -215,12 +216,12 @@ export const DAYS = [
     ],
     listening: {
       title: "The big match",
-      text: "It's Saturday afternoon. Sam's football team, the Bristol Bugs, is playing against the Bath Bears. Sam is the goalkeeper. It is cold and it is raining, but there are a lot of people. Mum and Hannah are there with an umbrella. At half time, the score is one-nil for the Bears. Then, Tom scores a goal, and Maya scores another one! The final score is two-one. The Bugs are the winners! After the match, they all eat hot dogs.",
+      text: "It's Saturday afternoon. Sam's football team, the Bristol Bugs, is playing against the Bath Bears. Sam is the goalkeeper. It is cold and it is raining, but there are a lot of people. Mum and Hannah are there with an umbrella. At half time, the score is one-nil for the Bears. Then, the captain, {F7}, passes the ball to {F1}, and {F1} scores a goal! And {F2} scores another one! The final score is two-one. The Bugs are the winners! After the match, they all eat hot dogs.",
       questions: [
         { q: "What is the name of Sam's team?", options: ["The Bath Bears", "The Bristol Bugs", "The Bristol Bears"], answer: 1 },
         { q: "What does Sam do in the team?", options: ["He's the goalkeeper", "He's the captain", "He's the coach"], answer: 0 },
         { q: "What's the weather like?", options: ["Hot and sunny", "Cold and rainy", "Snowy"], answer: 1 },
-        { q: "Who scores the second goal for the Bugs?", options: ["Tom", "Sam", "Maya"], answer: 2 },
+        { q: "Who scores the second goal for the Bugs?", options: ["{F1}", "Sam", "{F2}"], answer: 2 },
         { q: "What is the final score?", options: ["1-0", "2-1", "2-2"], answer: 1 }
       ]
     },
@@ -263,7 +264,7 @@ export const DAYS = [
     ],
     listening: {
       title: "Lost in the city",
-      text: "Last Saturday, Sam visited London with his class. They walked along the river and they looked at Big Ben. Then they visited a museum with dinosaurs. Sam stopped to look at a huge T-rex, and when he turned around, his class wasn't there! He was lost. He asked a police officer for help. 'Go straight on and turn right at the shop,' she said. Sam followed her directions and he found his class in the café. His teacher was very worried!",
+      text: "Last Saturday, Sam visited London with his class and his friends {F5} and {F6}. They walked along the river and they looked at Big Ben. Then they visited a museum with dinosaurs. Sam stopped to look at a huge T-rex, and when he turned around, his class wasn't there! He was lost. He asked a police officer for help. 'Go straight on and turn right at the shop,' she said. Sam followed her directions and he found his class in the café. His teacher was very worried!",
       questions: [
         { q: "Where did Sam go last Saturday?", options: ["To London", "To Bath", "To Paris"], answer: 0 },
         { q: "What was in the museum?", options: ["Paintings", "Dinosaurs", "Cars"], answer: 1 },
@@ -359,7 +360,7 @@ export const DAYS = [
     ],
     listening: {
       title: "Sam's big surprise",
-      text: "It's Sam's twelfth birthday today, but nobody says 'Happy birthday' in the morning. Sam is a bit sad. After school, Tom asks him to come to the park. When they arrive, everyone is there: Mum, Dad, Hannah, Grandma, Grandpa, Maya and all his friends from the football team. 'Surprise!' they shout. There is a big chocolate cake with twelve candles. Hannah gives him a present: a new football. Biscuit is wearing a funny party hat. It's the best birthday ever!",
+      text: "It's Sam's twelfth birthday today, but nobody says 'Happy birthday' in the morning. Sam is a bit sad. After school, Tom asks him to come to the park. When they arrive, everyone is there: Mum, Dad, Hannah, Grandma, Grandpa, {F2}, {F8}, {F9} and all his friends from the football team. 'Surprise!' they shout. There is a big chocolate cake with twelve candles. Hannah gives him a present: a new football. Biscuit is wearing a funny party hat. It's the best birthday ever!",
       questions: [
         { q: "How old is Sam today?", options: ["Eleven", "Twelve", "Thirteen"], answer: 1 },
         { q: "How does Sam feel in the morning?", options: ["Excited", "A bit sad", "Angry"], answer: 1 },
@@ -398,3 +399,16 @@ export const PLAN = [
   { id: "challenge", min: 15, icon: "🎤", en: "Boss Challenge", fr: "Défi oral avec un parent + virelangue + enregistrement", act: "challenge" },
   { id: "wrapup", min: 5, icon: "⭐", en: "Results", fr: "Bilan : étoiles du jour et 3 mots retenus", act: "summary" }
 ];
+
+// Prénoms par défaut si la base n'est pas joignable.
+const DEFAULT_FRIENDS = ["Tom", "Max", "Leo", "Noah", "Jack", "Adam", "Oscar", "Ethan", "Ryan"];
+const ORIGINAL = JSON.stringify(DAYS);
+export let NAMES = [];
+// Remplace {F1}..{F9} par les prénoms des amis (à rappeler si la liste change).
+export function personalize(friends) {
+  const f = DEFAULT_FRIENDS.map((d, i) => (friends && friends[i]) || d);
+  NAMES = f;
+  const fresh = JSON.parse(ORIGINAL.replace(/\{F(\d)\}/g, (m, n) => f[+n - 1].replace(/"/g, "")));
+  DAYS.splice(0, DAYS.length, ...fresh);
+}
+personalize([]);

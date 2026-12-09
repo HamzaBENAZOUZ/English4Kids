@@ -56,3 +56,12 @@ grant execute on function public.e4k_upsert_learner(uuid,text) to anon, authenti
 grant execute on function public.e4k_log_attempt(uuid,int,text,text,int,text) to anon, authenticated;
 grant execute on function public.e4k_get_progress(uuid) to anon, authenticated;
 grant execute on function public.e4k_get_learner(uuid) to anon, authenticated;
+
+-- Migration 2 : prénoms des amis (insérés dans les histoires).
+alter table public.e4k_learners add column if not exists friends text[] not null default '{}';
+create or replace function public.e4k_get_learner_v2(p_key uuid)
+returns table(name text, friends text[]) language sql security definer set search_path = public stable as $$
+  select l.name, l.friends from public.e4k_learners l where l.key = p_key;
+$$;
+revoke all on function public.e4k_get_learner_v2(uuid) from public;
+grant execute on function public.e4k_get_learner_v2(uuid) to anon, authenticated;

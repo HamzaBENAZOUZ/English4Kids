@@ -1,4 +1,5 @@
-import { DAYS, PLAN } from "./content.js";
+import { DAYS, PLAN, personalize, NAMES } from "./content.js";
+import * as PH from "./phoneme.js";
 import * as S from "./speech.js";
 import * as DB from "./db.js";
 import * as FX from "./fx.js";
@@ -82,6 +83,42 @@ function bindTimer(root) {
   };
 }
 
+// ---------- Vérification de la prononciation ----------
+// Mode expert (modèle open source dans le téléphone) si activé et chargé, sinon reconnaissance vocale de Chrome.
+async function check(text, trap, isWord, out) {
+  FX.sfx("ready");
+  try {
+    if (PH.enabled() && PH.ready()) {
+      out.textContent = "Listening… speak now!";
+      const audio = await PH.capture();
+      if (!audio) { out.textContent = "I didn't hear anything. Try again, louder!"; return null; }
+      out.textContent = "🔬 Checking your sounds…";
+      const ipa = await PH.recognize(audio);
+      const r = PH.score(text, ipa, trap);
+      out.innerHTML = `🔬 You: <b>/${esc(r.heard)}/</b><br>Target: /${esc(r.expected)}/ · ${r.score}%`
+        + (r.trap ? `<br>That sounds like <b>${esc(trap)}</b>!` : "")
+        + r.tips.map(t => `<div class="tip-line">💡 ${esc(t)}</div>`).join("");
+      return { score: r.score, heard: "ipa:" + r.heard, words: isWord ? null : r.words };
+    }
+    out.textContent = "Listening… speak now!";
+    const alts = await S.listen();
+    if (!alts.length) { out.textContent = "I didn't hear anything. Try again, louder!"; return null; }
+    if (isWord) {
+      const r = S.scoreWord(text, trap, alts);
+      out.innerHTML = `I heard: <b>${esc(r.heard)}</b>` + (r.trap ? ` — that's <b>${esc(trap)}</b>, not <b>${esc(text)}</b>!` : "");
+      return { score: r.score, heard: r.heard, words: null };
+    }
+    const r = S.scoreSentence(text, alts, NAMES);
+    out.innerHTML = `I heard: <b>${esc(r.heard)}</b> · ${r.score}%`;
+    return { score: r.score, heard: r.heard, words: r.words };
+  } catch (e) {
+    const m = e && e.message;
+    out.textContent = m === "not-allowed" || (e && e.name === "NotAllowedError") ? "Please allow the microphone (ask a parent)." :
+      m === "network" ? "No internet: the speech check needs a connection." : "Oops, try again.";
+    return null;
+  }
+}
+
 // ---------- Composant : dire une phrase / un mot ----------
 function speakCard({ text, day, activity, item, trap = null, small = false, showFr = "" }) {
   const id = "c" + Math.random().toString(36).slice(2);
@@ -92,7 +129,7 @@ function speakCard({ text, day, activity, item, trap = null, small = false, show
     <div class="row">
       <button class="btn listen" title="Listen">🔊</button>
       <button class="btn slow" title="Slow">🐢</button>
-      ${S.canRecognize ? `<button class="btn mic">🎙️ ${small ? "" : "SAY IT!"}</button>`
+      ${(S.canRecognize || PH.enabled()) ? `<button class="btn mic">${PH.enabled() ? "🔬" : "🎙️"} ${small ? "" : "SAY IT!"}</button>`
         : `<button class="btn ok">👍</button><button class="btn ko">🔁</button>`}
       <span class="stars">${b != null ? starStr(S.stars(b)) : ""}</span>
     </div>
@@ -116,25 +153,10 @@ function bindSpeakCards(root) {
     const mic = card.querySelector(".mic");
     if (mic) mic.onclick = async () => {
       if (mic.classList.contains("rec")) return;
-      mic.classList.add("rec"); out.textContent = "Listening… speak now!"; FX.sfx("ready");
-      try {
-        const alts = await S.listen();
-        mic.classList.remove("rec");
-        if (!alts.length) { out.textContent = "I didn't hear anything. Try again, louder!"; return; }
-        if (isWord) {
-          const r = S.scoreWord(text, trap || null, alts);
-          out.innerHTML = `I heard: <b>${esc(r.heard)}</b>` + (r.trap ? ` — that's <b>${esc(trap)}</b>, not <b>${esc(text)}</b>!` : "");
-          done(r.score, r.heard, null);
-        } else {
-          const r = S.scoreSentence(text, alts);
-          out.innerHTML = `I heard: <b>${esc(r.heard)}</b> · ${r.score}%`;
-          done(r.score, r.heard, r.words);
-        }
-      } catch (e) {
-        mic.classList.remove("rec");
-        out.textContent = e.message === "not-allowed" ? "Please allow the microphone (ask a parent)." :
-          e.message === "network" ? "No internet: the speech check needs a connection." : "Oops, try again.";
-      }
+      mic.classList.add("rec");
+      const r = await check(text, trap || null, isWord, out);
+      mic.classList.remove("rec");
+      if (r) done(r.score, r.heard, r.words);
     };
     const ok = card.querySelector(".ok"), ko = card.querySelector(".ko");
     if (ok) { ok.onclick = () => { out.textContent = "Parent says: good!"; done(100, "parent"); }; ko.onclick = () => { out.textContent = "Parent says: try again"; done(40, "parent"); }; }
@@ -275,7 +297,7 @@ function actScreen(n, id) {
     body = `<div class="card reading"><h3>📖 ${esc(R.title)}</h3>
         <p class="hint">Read it alone first. Tap a sentence to hear it. 🎙️ = read it aloud.</p>
         ${sents.map(s => s.trim()).map(s => `<div class="sent"><span class="stxt">${esc(s)}</span>
-          <button class="mini ssay">🔊</button>${S.canRecognize ? `<button class="mini sread" data-s="${esc(s)}">🎙️</button>` : ""}<span class="sres"></span></div>`).join("")}</div>
+          <button class="mini ssay">🔊</button>${(S.canRecognize || PH.enabled()) ? `<button class="mini sread" data-s="${esc(s)}">🎙️</button>` : ""}<span class="sres"></span></div>`).join("")}</div>
       <div class="card vocab"><h3>WORD BANK</h3>${R.vocab.map(([en, fr]) => `<span class="chip" title="${esc(fr)}"><b>${esc(en)}</b> <span class="fr help">= ${esc(fr)}</span></span>`).join(" ")}</div>
       <div class="qs">${quiz(R.questions, n, "read")}</div>`;
   } else if (id === "challenge") {
@@ -308,13 +330,14 @@ function actScreen(n, id) {
   root.querySelectorAll(".ssay").forEach(b => b.onclick = () => S.speak(b.parentElement.querySelector(".stxt").textContent));
   root.querySelectorAll(".stxt").forEach(t => t.onclick = () => S.speak(t.textContent));
   root.querySelectorAll(".sread").forEach(b => b.onclick = async () => {
-    const res = b.parentElement.querySelector(".sres"); b.classList.add("rec"); res.textContent = "…";
-    try {
-      const alts = await S.listen(); b.classList.remove("rec");
-      const r = S.scoreSentence(b.dataset.s, alts);
-      res.textContent = alts.length ? ` ${starStr(S.stars(r.score))} ${r.score}%` : " I didn't hear you.";
-      if (alts.length) { DB.record(n, "readaloud", b.dataset.s, r.score, r.heard); hit(r.score); }
-    } catch (e) { b.classList.remove("rec"); res.textContent = " Oops, try again."; }
+    if (b.classList.contains("rec")) return;
+    const res = b.parentElement.querySelector(".sres");
+    let box = b.parentElement.nextElementSibling;
+    if (!box || !box.classList.contains("heard")) { box = document.createElement("div"); box.className = "heard"; b.parentElement.after(box); }
+    b.classList.add("rec");
+    const r = await check(b.dataset.s, null, false, box);
+    b.classList.remove("rec");
+    if (r) { res.textContent = ` ${starStr(S.stars(r.score))}`; DB.record(n, "readaloud", b.dataset.s, r.score, r.heard); hit(r.score); }
   });
   // Ear battle
   root.querySelectorAll(".card.ear").forEach(c => {
@@ -415,6 +438,11 @@ function parentScreen() {
       <label>Accent <select id="p-accent"><option value="en-GB">Britannique (en-GB)</option><option value="en-US">Américain (en-US)</option></select></label>
       <p>Reconnaissance vocale : ${S.canRecognize ? "✅ disponible" : "❌ indisponible sur ce navigateur (utilisez Chrome sur Android). Le parent jugera avec 👍/🔁."}</p>
       <button class="btn" id="p-test">🎙️ Tester le micro</button> <span id="p-testres"></span></div>
+    <div class="card"><h3>🔬 Mode expert : analyse son par son (open source)</h3>
+      <p>Un modèle de reconnaissance de <b>phonèmes</b> (wav2vec2, licence Apache-2.0) tourne directement dans le téléphone : il écrit les sons réellement prononcés (ex. /sɪŋk/ au lieu de /θɪŋk/), et l'app les compare à la prononciation de référence. Rien n'est envoyé sur un serveur.</p>
+      <p class="hint">Téléchargement unique d'environ 355 Mo (à faire en Wi-Fi), puis il reste en cache. Analyse en 1 à 5 s selon le téléphone. Référence : accent américain.</p>
+      <label><input type="checkbox" id="p-expert" ${PH.enabled() ? "checked" : ""} style="width:auto"> Activer le mode expert</label>
+      <div id="p-expert-state"></div></div>
     <div class="card"><h3>Progression</h3><table class="scores"><tr><th>Jour</th>${GROUPS.map(g => `<th>${g.label}</th>`).join("")}<th>Total</th></tr>
       ${DAYS.map(d => `<tr><td>${d.day}. ${esc(d.titleFr)}</td>${GROUPS.map(g => `<td>${groupScore(d, g.id)}%</td>`).join("")}<td><b>${stageScore(d)}%</b>${stageScore(d) >= KO_AT ? " ✔" : ""}</td></tr>`).join("")}</table></div>
     <div class="card"><h3>Déroulé d'une séance (2 h)</h3><ol>${PLAN.map(p => `<li><b>${p.min} min</b> · ${p.icon} ${esc(p.fr)}</li>`).join("")}</ol>
@@ -426,6 +454,13 @@ function parentScreen() {
       <li><b>Parfois trop sévère</b> : voix d'enfant, bruit, micro loin, connexion lente.</li></ul>
       <p>Utilisez le score comme un indicateur, et votre oreille comme juge final.</p></div>
     <div class="foot"><a href="#/">◀ Retour</a></div></div>`;
+  const stEl = document.getElementById("p-expert-state");
+  const paint = st => { stEl.textContent = !PH.enabled() ? "Désactivé : l'app utilise la reconnaissance vocale de Chrome." :
+    st.status === "ready" ? "✅ Modèle prêt. Les boutons 🔬 utilisent l'analyse des sons." :
+    st.status === "loading" ? `⏳ Téléchargement / chargement du modèle : ${st.progress} %` :
+    st.status === "error" ? "❌ Erreur : " + st.error : "…"; };
+  paint(PH.state); const off = PH.onState(st => document.body.contains(stEl) ? paint(st) : off());
+  document.getElementById("p-expert").onchange = e => { PH.setEnabled(e.target.checked); paint(PH.state); };
   const acc = document.getElementById("p-accent"); acc.value = S.getAccent(); acc.onchange = () => S.setAccent(acc.value);
   document.getElementById("p-savekey").onclick = async () => {
     if (!DB.setPlayerKey(document.getElementById("p-key").value)) return FX.flash("CODE ?", "bad");
@@ -451,9 +486,11 @@ window.addEventListener("hashchange", route);
 
 (async function init() {
   DB.captureKeyFromUrl();
+  personalize(DB.friends());
   route();
+  if (PH.enabled()) PH.load();
   if (DB.playerKey()) {
-    await DB.loadPlayer(); await DB.flush(); await DB.syncDown();
+    await DB.loadPlayer(); personalize(DB.friends()); await DB.flush(); await DB.syncDown();
     route();
   }
   if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
