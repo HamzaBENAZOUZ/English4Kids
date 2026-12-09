@@ -5,6 +5,9 @@ import * as DB from "./db.js";
 import * as FX from "./fx.js";
 
 const $app = document.getElementById("app");
+// Version de l'app web : à changer en même temps que version.json à chaque mise en ligne.
+const WEB_VERSION = "2026.12.09-1";
+const APK_RELEASE_API = "https://api.github.com/repos/HamzaBENAZOUZ/English4Kids/releases/tags/apk-latest";
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const dayOf = n => DAYS[n - 1];
 
@@ -303,7 +306,9 @@ function homeScreen() {
   current = null;
   const key = DB.playerKey();
   $app.innerHTML = `<div class="screen home">
-    <h1 class="logo">ENGLISH<br>FIGHTER</h1>
+    <h1 class="logo" id="logo" title="Check for updates">ENGLISH<br>FIGHTER</h1>
+    <p class="ver">v${WEB_VERSION}${localStorage.getItem("e4k_apk") ? " · APK " + localStorage.getItem("e4k_apk") : ""} · tap the logo to check for updates</p>
+    <div id="update-box"></div>
     <p class="sub">ENGLISH BOOTCAMP · 8 STAGES</p>
     ${key ? `<p class="welcome">Welcome, <b>${esc(fighterName())}</b>! Choose your stage.</p>`
       : `<p class="welcome warn">No player code yet. Ask a parent to open the player link.</p>`}
@@ -320,6 +325,39 @@ function homeScreen() {
     </div>
     <div class="foot"><a href="#/names">✏️ Fighters</a> · <a href="#/parent">👨‍👦 Parents</a></div>
   </div>`;
+  document.getElementById("logo").onclick = () => { FX.sfx("round"); checkUpdates(); };
+}
+
+// ---------- Mises à jour : app web (version.json) et APK (release GitHub) ----------
+async function checkUpdates() {
+  const box = document.getElementById("update-box"); if (!box) return;
+  box.innerHTML = `<div class="card center">🔎 Checking for updates…</div>`;
+  const parts = [];
+  try {
+    const v = await (await fetch("version.json?t=" + Date.now(), { cache: "no-store" })).json();
+    if (v.web && v.web !== WEB_VERSION) parts.push(`<p>🆕 New app version <b>${esc(v.web)}</b></p><button class="btn" id="upd-web">⬆️ UPDATE NOW</button>`);
+  } catch (e) { parts.push(`<p>No internet: can't check the app version.</p>`); }
+  const apk = localStorage.getItem("e4k_apk");
+  try {
+    const r = await (await fetch(APK_RELEASE_API, { cache: "no-store" })).json();
+    const build = +((r.name || "").match(/build (\d+)/) || [])[1] || 0;
+    const asset = (r.assets || []).find(a => /\.apk$/.test(a.name));
+    if (asset && build && (!apk || build > +apk)) {
+      parts.push(`<p>📱 ${apk ? `New Android app <b>build ${build}</b> (you have ${esc(apk)})` : `Android app available (build ${build})`}</p>
+        <a class="btn" href="${esc(asset.browser_download_url)}">📥 DOWNLOAD APK</a>
+        <div class="hint">Open the downloaded file to install it over the current app.</div>`);
+    }
+  } catch (e) {}
+  box.innerHTML = `<div class="card center">${parts.length ? parts.join("<hr>") : "✅ You have the latest version!"}</div>`;
+  document.getElementById("upd-web")?.addEventListener("click", async () => {
+    box.innerHTML = `<div class="card center">⏳ Updating…</div>`;
+    try {
+      const regs = await navigator.serviceWorker?.getRegistrations?.() || [];
+      await Promise.all(regs.map(r => r.update().catch(() => {})));
+      const keys = await caches.keys(); await Promise.all(keys.map(k => caches.delete(k)));
+    } catch (e) {}
+    location.reload();
+  });
 }
 
 function dayScreen(n) {
@@ -702,6 +740,8 @@ function route() {
 window.addEventListener("hashchange", route);
 
 (async function init() {
+  const u = new URL(location.href), apkV = u.searchParams.get("apk");
+  if (apkV && /^\d+$/.test(apkV)) { localStorage.setItem("e4k_apk", apkV); u.searchParams.delete("apk"); history.replaceState(null, "", u.pathname + u.search + u.hash); }
   DB.captureKeyFromUrl();
   personalize(DB.friends());
   route();

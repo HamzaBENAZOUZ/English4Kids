@@ -34,10 +34,23 @@ jobs:
           [ -e "$ANDROID_HOME/tools" ] || sudo ln -sfn "$CT" "$ANDROID_HOME/tools"
           ls -la $ANDROID_HOME
           yes | sdkmanager --licenses > /dev/null || true
+      - name: Restore signing key (same key between builds, so updates install over the old app)
+        uses: actions/cache@v4
+        with:
+          path: android/android.keystore
+          key: twa-keystore-v1
+      - name: Set version from build number
+        working-directory: android
+        run: |
+          N=${{ github.run_number }}
+          jq --argjson n "$N" '.appVersionCode=$n | .appVersionName=("1." + ($n|tostring)) | .appVersion=("1." + ($n|tostring)) | .startUrl=("/English4Kids/?apk=" + ($n|tostring))' twa-manifest.json > t.json && mv t.json twa-manifest.json
+          cat twa-manifest.json | head -30
       - name: Create signing key
         working-directory: android
         run: |
-          if [ -n "${{ secrets.TWA_KEYSTORE_B64 }}" ]; then
+          if [ -f android.keystore ]; then
+            echo "Reusing cached keystore"
+          elif [ -n "${{ secrets.TWA_KEYSTORE_B64 }}" ]; then
             echo "${{ secrets.TWA_KEYSTORE_B64 }}" | base64 -d > android.keystore
           else
             keytool -genkeypair -v -keystore android.keystore -alias wordfighter -keyalg RSA -keysize 2048 -validity 10000 \
@@ -64,7 +77,7 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: apk-latest
-          name: English Fighter APK
+          name: English Fighter APK build ${{ github.run_number }}
           prerelease: false
           make_latest: true
           body: "APK Android d'English Fighter (Trusted Web Activity). Ouvrir ce lien sur le téléphone, télécharger english-fighter.apk et l'installer."
