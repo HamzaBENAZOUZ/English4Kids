@@ -159,3 +159,28 @@ label { display: block; color: var(--muted); }
 .vday input { margin: 4px 0; }
 .vday .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 .filebtn { background: #fff; color: #1a0f33; border: 2px solid #000; border-radius: 4px; padding: 6px 10px; font-weight: 800; cursor: pointer; display: inline-block; }
+
+/* ---------- Tablettes ---------- */
+@media (min-width: 700px) {
+  html, body { font-size: 19px; }
+  .screen { max-width: 1180px; padding: 16px 24px 90px; }
+  .home .stages { max-width: 980px; margin: 0 auto; gap: 16px; }
+  .stage { min-height: 190px; } .boss-mini { font-size: 70px; } .stage-t { font-size: 15px; }
+  .rounds { grid-template-columns: 1fr 1fr; gap: 12px; }
+  .fighter { font-size: 120px; }
+  .act-body { display: grid; grid-template-columns: 1fr 1fr; gap: 0 16px; align-items: start; }
+  .act-body > .sec, .act-body > .lead, .act-body > .grid, .act-body > .tip, .act-body > .center, .act-body > .reading,
+  .act-body > .vocab, .act-body > .result, .act-body > .rec-card, .act-body > .transcript, .act-body > .reveal, .act-body > .video { grid-column: 1 / -1; }
+  .act-body > .qs { grid-column: 1 / -1; display: grid; grid-template-columns: 1fr 1fr; gap: 0 16px; }
+  .grid { grid-template-columns: repeat(4, 1fr); }
+  .card.ear { gap: 12px; }
+  .parent .scores { font-size: .85em; display: table; }
+}
+@media (min-width: 1000px) and (orientation: landscape) {
+  .video-screen .player { float: left; width: 62%; margin-right: 2%; }
+  .video-screen .player video { max-height: 70vh; }
+  .video-screen .vctl, .video-screen .heard { width: 62%; }
+  .video-screen .card { float: right; width: 36%; margin-top: 0; }
+  .video-screen .cues { max-height: 60vh; }
+  .video-screen .foot { clear: both; }
+}
