@@ -20,6 +20,10 @@ La vérification de prononciation utilise la reconnaissance vocale de Chrome : i
 - **Paires minimales** : l'enfant doit dire « think » ; si le moteur entend « sink », l'app le lui dit.
 - **Progression** : stockée sur le téléphone et synchronisée dans Supabase.
 
+## Vidéos et mode avion
+
+Le round Écoute affiche une vidéo YouTube par jour (sous-titres anglais forcés). Les liens se collent dans l'espace parent et sont stockés dans `e4k_videos`. Le bouton « 📥 LibreTube » ouvre la vidéo dans l'app [LibreTube](https://f-droid.org/packages/com.github.libretube/) (si installée), qui permet de la télécharger avec ses sous-titres pour la regarder hors connexion. Le reste de l'app fonctionne hors ligne une fois ouverte une première fois ; la vérification par Chrome a besoin d'Internet, le mode expert non (modèle en cache).
+
 ## Supabase
 
 Projet partagé : seules des tables et fonctions préfixées `e4k_` sont utilisées ([supabase/migration.sql](supabase/migration.sql)).

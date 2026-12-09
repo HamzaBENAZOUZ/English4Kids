@@ -95,3 +95,21 @@ export async function syncDown() {
   } catch (e) { return false; }
 }
 window.addEventListener("online", flush);
+
+// ---- Vidéos YouTube du round d'écoute (liens saisis par le parent, stockés dans la base)
+export function videos() { try { return JSON.parse(localStorage.getItem("e4k_videos")) || {}; } catch { return {}; } }
+export async function loadVideos() {
+  const k = playerKey(); if (!k) return videos();
+  try {
+    const rows = await rpc("e4k_get_videos", { p_key: k });
+    const v = {}; (rows || []).forEach(r => v[r.day] = r.url);
+    localStorage.setItem("e4k_videos", JSON.stringify(v));
+  } catch (e) {}
+  return videos();
+}
+export async function saveVideo(day, url) {
+  const v = videos(); if (url) v[day] = url; else delete v[day];
+  localStorage.setItem("e4k_videos", JSON.stringify(v));
+  const k = playerKey(); if (!k) return false;
+  try { await rpc("e4k_set_video", { p_key: k, p_day: day, p_url: url || "" }); return true; } catch (e) { return false; }
+}
