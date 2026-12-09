@@ -686,7 +686,7 @@ function parentScreen() {
       <p class="hint">Téléchargement unique d'environ 355 Mo (à faire en Wi-Fi), puis il reste en cache. Analyse en 1 à 5 s selon le téléphone. Référence : accent américain.</p>
       <label><input type="checkbox" id="p-expert" ${PH.enabled() ? "checked" : ""} style="width:auto"> Activer le mode expert</label>
       <div id="p-expert-state"></div>
-      <h3 style="margin-top:12px">Adapter à la voix d'Alexandre</h3>
+      <h3 style="margin-top:12px">Adapter à la voix de ${esc(DB.playerName())}</h3>
       <label>Sévérité <select id="p-level"><option value="easy">Indulgent (pour démarrer)</option><option value="normal">Normal</option><option value="strict">Exigeant</option></select></label>
       <p class="hint">Calibrage : il dit 8 mots faciles. L'app mesure combien le modèle se trompe sur sa voix quand il prononce bien, et retire cette marge des scores. Les sons ciblés (TH, H, ship/sheep…) restent vérifiés. Calibrage actuel : <b id="p-base">${PH.baseline() ? Math.round(PH.baseline() * 100) + " %" : "aucun"}</b></p>
       <button class="btn" id="p-calib">🎯 Calibrer sur sa voix</button>
