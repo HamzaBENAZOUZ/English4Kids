@@ -82,3 +82,9 @@ export function srtToVtt(text) {
   if (/^WEBVTT/.test(t)) return t;
   return "WEBVTT\n\n" + t.replace(/(\d\d:\d\d:\d\d),(\d\d\d)/g, "$1.$2");
 }
+
+export async function getInbox() { return getMediaKey("inbox"); }
+export async function clearInbox() { const db = await idb(); return new Promise(res => { const t = db.transaction("media", "readwrite"); t.objectStore("media").delete("inbox"); t.oncomplete = res; }); }
+async function getMediaKey(k) {
+  try { const db = await idb(); return await new Promise(res => { const r = db.transaction("media").objectStore("media").get(k); r.onsuccess = () => res(r.result || null); r.onerror = () => res(null); }); } catch { return null; }
+}
