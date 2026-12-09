@@ -207,7 +207,7 @@ function videoCard(day) {
     <p>Watch the video of the day with English subtitles.</p>
     <a class="btn big" href="#/day/${day}/video">🎬 WATCH</a> <span class="vbadge" data-day="${day}">${id ? "" : "coming soon"}</span>
     ${id ? `<div style="margin-top:10px"><a class="btn" href="${libreTubeIntent(id)}">📥 Download (LibreTube)</a></div>` : ""}
-    <div class="fr help">La vidéo s'ouvre dans le lecteur de l'app, sur un écran à part. Pour l'avion : « Download (LibreTube) » ouvre la vidéo dans LibreTube → Télécharger (qualité + sous-titres English) → onglet Téléchargements → ⋮ → « Send to Word Fighter » → choisir Word Fighter. La vidéo arrive ici, hors connexion.</div></div>`;
+    <div class="fr help">La vidéo s'ouvre dans le lecteur de l'app, sur un écran à part. Pour l'avion : « Download (LibreTube) » ouvre la vidéo dans LibreTube → Télécharger (qualité + sous-titres English) → onglet Téléchargements → ⋮ → « Send to English Fighter » → choisir English Fighter. La vidéo arrive ici, hors connexion.</div></div>`;
 }
 
 async function videoScreen(n) {
@@ -285,7 +285,7 @@ function homeScreen() {
   current = null;
   const key = DB.playerKey();
   $app.innerHTML = `<div class="screen home">
-    <h1 class="logo">WORD<br>FIGHTER</h1>
+    <h1 class="logo">ENGLISH<br>FIGHTER</h1>
     <p class="sub">ENGLISH BOOTCAMP · 8 STAGES</p>
     ${key ? `<p class="welcome">Welcome, <b>${esc(fighterName())}</b>! Choose your stage.</p>`
       : `<p class="welcome warn">No player code yet. Ask a parent to open the player link.</p>`}
@@ -502,7 +502,7 @@ async function importScreen() {
   const vid = video && (video.name.match(/([A-Za-z0-9_-]{11})\./) || [])[1];
   const guess = Object.entries(DB.videos()).find(([d, u]) => youtubeId(u) === vid);
   $app.innerHTML = `<div class="screen parent"><h2>📥 Import</h2>
-    ${!files.length ? `<div class="card">Nothing received. In LibreTube: Downloads → ⋮ → « Send to Word Fighter ».</div>` : `
+    ${!files.length ? `<div class="card">Nothing received. In LibreTube: Downloads → ⋮ → « Send to English Fighter ».</div>` : `
     <div class="card"><p>🎬 Video: <b>${video ? esc(video.name) + " (" + Math.round(video.size / 1e6) + " MB)" : "—"}</b></p>
       <p>💬 Subtitles: <b>${sub ? esc(sub.name) : "— (choisissez « English » dans le téléchargement LibreTube)"}</b></p>
       <label>Jour <select id="imp-day">${DAYS.map(d => `<option value="${d.day}" ${guess && +guess[0] === d.day ? "selected" : ""}>Jour ${d.day} · ${esc(d.titleFr)}</option>`).join("")}</select></label>
@@ -556,8 +556,8 @@ function parentScreen() {
         <label class="filebtn">💬 Sous-titres<input type="file" accept=".srt,.vtt,text/vtt" class="p-sfile" data-day="${d.day}" hidden></label>
         <button class="mini p-vdel" data-day="${d.day}">🗑</button> <span class="p-vstat" data-day="${d.day}">…</span></div></div>`).join("")}
       <button class="btn" id="p-vsave">💾 Enregistrer les liens</button> <span id="p-vres"></span>
-      <label style="margin-top:10px">Application LibreTube utilisée <select id="p-lt"><option value="com.github.libretube.debug">LibreTube Word Fighter (ton fork, build GitHub Actions)</option><option value="com.github.libretube">LibreTube officiel (F-Droid)</option></select></label>
-      <p class="hint">Mode avion avec ton LibreTube : bouton « Download (LibreTube) » du round Écoute → Télécharger (qualité + sous-titres English) → Téléchargements → ⋮ → « Send to Word Fighter » → Word Fighter. Le jour est reconnu automatiquement si le lien YouTube est renseigné ci-dessus.</p>
+      <label style="margin-top:10px">Application LibreTube utilisée <select id="p-lt"><option value="com.github.libretube.debug">LibreTube English Fighter (ton fork, build GitHub Actions)</option><option value="com.github.libretube">LibreTube officiel (F-Droid)</option></select></label>
+      <p class="hint">Mode avion avec ton LibreTube : bouton « Download (LibreTube) » du round Écoute → Télécharger (qualité + sous-titres English) → Téléchargements → ⋮ → « Send to English Fighter » → English Fighter. Le jour est reconnu automatiquement si le lien YouTube est renseigné ci-dessus.</p>
       <p class="hint">Les liens sont enregistrés dans la base ; les fichiers restent dans le téléphone (pas assez de place dans la base, et inutile en avion). Pour obtenir le fichier et les sous-titres, téléchargez-les avec l'outil de votre choix (par exemple LibreTube, puis exportez le fichier).</p></div>
     <div class="card"><h3>Voix et micro</h3>
       <label>Accent <select id="p-accent"><option value="en-GB">Britannique (en-GB)</option><option value="en-US">Américain (en-US)</option></select></label>

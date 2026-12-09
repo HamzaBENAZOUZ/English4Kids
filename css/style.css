@@ -15,7 +15,7 @@ button { font-family: inherit; font-weight: 800; cursor: pointer; }
 
 /* ---------- Accueil / sélection de stage ---------- */
 .home { background: radial-gradient(ellipse at top, #3a0f6e 0%, #14062b 60%), #14062b; }
-.logo { font-family: var(--font-title); font-size: clamp(42px, 13vw, 86px); line-height: .9; text-align: center; margin: 18px 0 4px;
+.logo { font-family: var(--font-title); font-size: clamp(38px, 11vw, 86px); line-height: .9; text-align: center; margin: 18px 0 4px;
   background: linear-gradient(180deg, #fff6a0 0%, #ffcc00 45%, #ff6a00 55%, #ff2d55 100%); -webkit-background-clip: text; background-clip: text; color: transparent;
   -webkit-text-stroke: 2px #2a0a00; filter: drop-shadow(4px 4px 0 #000); transform: skew(-8deg); }
 .logo.small { font-size: 34px; }

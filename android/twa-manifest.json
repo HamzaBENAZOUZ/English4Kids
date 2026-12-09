@@ -1,8 +1,8 @@
 {
-  "packageId": "io.github.hamzabenazouz.wordfighter",
+  "packageId": "io.github.hamzabenazouz.englishfighter",
   "host": "hamzabenazouz.github.io",
-  "name": "Word Fighter \u00b7 English Bootcamp",
-  "launcherName": "Word Fighter",
+  "name": "English Fighter \u00b7 English Bootcamp",
+  "launcherName": "English Fighter",
   "display": "standalone",
   "orientation": "default",
   "themeColor": "#14062B",

@@ -1,4 +1,4 @@
-# Word Fighter · English Bootcamp
+# English Fighter · English Bootcamp
 
 Application web installable sur Android (PWA) pour un bootcamp d'anglais de 8 jours, 2 h par jour, pour un enfant francophone de 11 ans. Thème « jeu de combat d'arcade » avec des combattants originaux : chaque jour, un boss incarne une erreur typique des francophones (le H muet, le TH prononcé S, ship/sheep…).
 
