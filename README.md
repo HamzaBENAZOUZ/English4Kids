@@ -49,7 +49,9 @@ La reconnaissance vocale de Chrome/Android répond à « un moteur anglophone a-
 
 À activer dans l'espace parent. Un modèle de reconnaissance de **phonèmes** tourne dans le téléphone avec [Transformers.js](https://github.com/huggingface/transformers.js) : [robg/speako-phoneme-recognizer](https://huggingface.co/robg/speako-phoneme-recognizer) (wav2vec2 XLS-R 300M fine-tuné sur TIMIT, Apache-2.0, ~355 Mo quantifié, téléchargé une fois puis mis en cache). Il écrit les sons réellement prononcés en API (ex. `sɪŋk`), et `js/phoneme.js` les aligne avec la prononciation de référence ([CMUdict](https://github.com/cmusphinx/cmudict), BSD, dans `js/phonedict.js`). Contrairement à la reconnaissance de Chrome, il ne « corrige » pas avec le contexte : un TH dit S est vu comme un S.
 
-Limites : modèle entraîné sur des voix d'adultes américains (TIMIT), donc moins précis sur une voix d'enfant et plus strict sur l'accent britannique (des tolérances sont prévues pour le R final, t/d/ɾ, etc.) ; inventaire de 39 sons (pas de distinction /ʌ/–/ə/ ni /ɔ/–/ɑ/) ; analyse de 1 à 5 s sur un téléphone moyen. C'est un bon indicateur pour les sons ciblés (h, th, i/iː, r, æ, -ed, ɝ), pas un examen.
+Limites : modèle entraîné sur des voix d'adultes américains (TIMIT), donc moins précis sur une voix d'enfant et plus strict sur l'accent britannique (des tolérances sont prévues pour le R final, t/d/ɾ, etc.) ; inventaire de 39 sons (pas de distinction /ʌ/–/ə/ ni /ɔ/–/ɑ/) ; analyse de 1 à 5 s sur un téléphone moyen. Adaptation à la voix de l'enfant (espace parent) : **sévérité** (indulgent / normal / exigeant) et **calibrage** sur 8 mots faciles. Le calibrage mesure l'erreur moyenne du modèle sur sa voix et la retire du score, sauf pour les sons ciblés du bootcamp (θ ð h i ɪ ɹ æ ɝ) qui restent comptés en entier. En mode expert, la voix de l'app passe en anglais américain, l'accent de référence du modèle.
+
+C'est un bon indicateur pour les sons ciblés (h, th, i/iː, r, æ, -ed, ɝ), pas un examen.
 
 Alternative payante encore plus complète : Azure Pronunciation Assessment.
 

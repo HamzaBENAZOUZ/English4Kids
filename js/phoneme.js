@@ -10,7 +10,11 @@ const TOKENS = ["aɪ", "aʊ", "eɪ", "oʊ", "ɔɪ", "b", "d", "f", "g", "h", "i"
 const VOWELS = new Set(["aɪ", "aʊ", "eɪ", "oʊ", "ɔɪ", "i", "u", "æ", "ɑ", "ə", "ɛ", "ɝ", "ɪ", "ʊ"]);
 
 export function enabled() { return localStorage.getItem("e4k_expert") === "1"; }
-export function setEnabled(v) { localStorage.setItem("e4k_expert", v ? "1" : "0"); if (v) load(); }
+// En mode expert, la voix de l'app passe en anglais américain : c'est l'accent de référence du modèle.
+export function setEnabled(v) {
+  localStorage.setItem("e4k_expert", v ? "1" : "0");
+  if (v) { localStorage.setItem("e4k_accent", "en-US"); load(); }
+}
 
 let asr = null, loading = null;
 export const state = { status: "off", progress: 0, error: "" }; // off | loading | ready | error
@@ -138,6 +142,26 @@ const TIPS = {
   "l": "L: tongue behind your top teeth.", "w": "W: round your lips like OO."
 };
 
+// ---------- Adaptation à la voix de l'enfant ----------
+// Sévérité : divise le coût des erreurs. Calibrage : bruit moyen du modèle sur des mots faciles, retiré du coût.
+const FOCUS = new Set(["θ", "ð", "h", "i", "ɪ", "ɹ", "æ", "ɝ"]);
+export const LEVELS = { easy: 1.6, normal: 1.25, strict: 1 };
+export function level() { return localStorage.getItem("e4k_ph_level") || "normal"; }
+export function setLevel(l) { localStorage.setItem("e4k_ph_level", l); }
+export function baseline() { return parseFloat(localStorage.getItem("e4k_ph_base") || "0"); }
+export const CALIB_WORDS = ["dog", "big", "sun", "bed", "milk", "ten", "blue", "nose"];
+// Mesure : moyenne du coût par son sur les mots de calibrage (plafonnée pour ne pas tout accepter).
+export function setBaselineFrom(results) {
+  const v = results.filter(r => r && r.n).map(r => r.cost / r.n);
+  const b = v.length ? Math.min(0.3, v.reduce((a, x) => a + x, 0) / v.length) : 0;
+  localStorage.setItem("e4k_ph_base", String(Math.round(b * 1000) / 1000));
+  return b;
+}
+export function rawCost(text, heardIpa) {
+  const E = expected(text).ph.map(x => x.p);
+  return { cost: align(E, tokenize(heardIpa)).cost, n: E.length };
+}
+
 // Score d'une phrase ou d'un mot (0-100) + détail par mot + conseils.
 export function score(text, heardIpa, trap = null) {
   const H = tokenize(heardIpa);
@@ -145,7 +169,12 @@ export function score(text, heardIpa, trap = null) {
   const E = ex.ph.map(x => x.p);
   if (!E.length) return { score: 0, words: ex.words.map(w => ({ w, ok: true })), heard: heardIpa, tips: [] };
   const a = align(E, H);
-  let sc = Math.round(100 * Math.max(0, 1 - a.cost / E.length));
+  // Les sons ciblés par le bootcamp gardent leur coût ; la marge de calibrage ne s'applique qu'aux autres sons.
+  const focus = a.steps.reduce((t, st) => t + (st && FOCUS.has(st.exp) ? st.cost : 0), 0);
+  const other = a.cost - focus;
+  const k = LEVELS[level()] || 1.25;
+  const adj = focus / (level() === "easy" ? 1.25 : 1) + Math.max(0, other - baseline() * E.length) / k;
+  let sc = Math.round(100 * Math.max(0, 1 - adj / E.length));
   let trapHit = false;
   if (trap) {
     const T = expected(trap).ph.map(x => x.p);
@@ -153,7 +182,7 @@ export function score(text, heardIpa, trap = null) {
   }
   const bad = new Set(); const tips = [];
   a.steps.forEach((s, k) => {
-    if (s.cost >= 0.5) { bad.add(ex.ph[k].wi); if (TIPS[s.exp] && !tips.includes(TIPS[s.exp])) tips.push(TIPS[s.exp]); }
+    if (s.cost >= (level() === "strict" ? 0.5 : level() === "easy" ? 0.9 : 0.6)) { bad.add(ex.ph[k].wi); if (TIPS[s.exp] && !tips.includes(TIPS[s.exp])) tips.push(TIPS[s.exp]); }
   });
   const words = ex.words.map((w, wi) => ({ w, ok: !bad.has(wi), skip: !ex.known[wi] }));
   const expIpa = ex.words.map((w, wi) => ex.ph.filter(x => x.wi === wi).map(x => x.p).join("")).filter(Boolean).join(" ");
