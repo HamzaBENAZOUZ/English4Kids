@@ -65,3 +65,14 @@ returns table(name text, friends text[]) language sql security definer set searc
 $$;
 revoke all on function public.e4k_get_learner_v2(uuid) from public;
 grant execute on function public.e4k_get_learner_v2(uuid) to anon, authenticated;
+
+-- Migration 3 : une vidéo YouTube par jour (round Écoute), saisie dans l'espace parent.
+create table if not exists public.e4k_videos (
+  learner_key uuid not null references public.e4k_learners(key) on delete cascade,
+  day int not null check (day between 1 and 8),
+  url text not null,
+  updated_at timestamptz not null default now(),
+  primary key (learner_key, day)
+);
+alter table public.e4k_videos enable row level security;
+-- fonctions e4k_get_videos(p_key) et e4k_set_video(p_key, p_day, p_url) : voir l'historique des migrations Supabase.

@@ -192,6 +192,25 @@ function bindQuiz(root) {
   });
 }
 
+// ---------- Vidéo YouTube + LibreTube ----------
+export function youtubeId(url) {
+  const m = String(url || "").match(/(?:youtu\.be\/|[?&]v=|\/shorts\/|\/embed\/|\/live\/)([A-Za-z0-9_-]{11})/);
+  return m ? m[1] : null;
+}
+function videoCard(day) {
+  const url = DB.videos()[day], id = youtubeId(url);
+  if (!id) return `<div class="card center video"><h3>🎬 VIDEO</h3><p>Your video is coming soon!</p>
+    <div class="fr help">Le parent ajoutera la vidéo du jour dans l'espace Parents.</div></div>`;
+  const watch = `https://www.youtube.com/watch?v=${id}`;
+  const intent = `intent://www.youtube.com/watch?v=${id}#Intent;scheme=https;package=com.github.libretube;S.browser_fallback_url=${encodeURIComponent("https://f-droid.org/packages/com.github.libretube/")};end`;
+  return `<div class="card video"><h3>🎬 VIDEO · English subtitles</h3>
+    <div class="yt"><iframe src="https://www.youtube-nocookie.com/embed/${id}?cc_load_policy=1&cc_lang_pref=en&hl=en&rel=0&modestbranding=1"
+      title="Video" allow="accelerometer; encrypted-media; gyroscope; picture-in-picture; fullscreen" allowfullscreen loading="lazy"></iframe></div>
+    <p>Watch it once with English subtitles. Then watch again and try to understand without reading!</p>
+    <div class="row"><a class="btn" href="${intent}">📥 LibreTube (offline)</a> <a class="btn" href="${watch}" target="_blank" rel="noopener">▶ YouTube</a></div>
+    <div class="fr help">Pour regarder hors connexion (avion) : « LibreTube » ouvre la vidéo dans l'app LibreTube. Appuie sur l'icône Télécharger, choisis la qualité et les sous-titres <b>English</b>, puis retrouve la vidéo dans l'onglet Téléchargements, même sans Internet. LibreTube doit être installé (F-Droid ou GitHub).</div></div>`;
+}
+
 // ---------- Écrans ----------
 function helpBtn() { return `<button class="btn help-toggle" title="Aide en français">🇫🇷 Help</button>`; }
 function bindHelp(root) { root.querySelectorAll(".help-toggle").forEach(b => b.onclick = () => root.classList.toggle("show-help")); }
@@ -290,7 +309,8 @@ function actScreen(n, id) {
         <div class="plays">Plays: <b>0</b>/3</div>
         <div class="fr help">Écoute l'histoire sans lire le texte (3 écoutes maximum), puis réponds aux questions. Le texte apparaît à la fin.</div></div>
       <div class="qs">${quiz(L.questions, n, "listen", true)}</div>
-      <button class="btn reveal">📜 Show the text</button><div class="card transcript hidden">${esc(L.text)}</div>`;
+      <button class="btn reveal">📜 Show the text</button><div class="card transcript hidden">${esc(L.text)}</div>
+      ${videoCard(n)}`;
   } else if (id === "read") {
     const R = d.reading;
     const sents = R.text.match(/[^.!?]+[.!?]+['"]?/g) || [R.text];
@@ -434,6 +454,11 @@ function parentScreen() {
       <button class="btn" id="p-savekey">Enregistrer le code</button>
       ${link ? `<p class="hint">Lien à ouvrir sur un autre appareil pour retrouver la progression : <br><code>${esc(link)}</code></p>` : ""}
       <p class="hint">Envois en attente : ${DB.pendingCount()} · <button class="mini" id="p-sync">🔄 Synchroniser</button></p></div>
+    <div class="card"><h3>🎬 Vidéos du round « Écoute » (une par jour)</h3>
+      <p class="hint">Collez un lien YouTube (youtube.com/watch?v=…, youtu.be/…, shorts…). Les liens sont enregistrés dans la base. Les sous-titres anglais sont activés automatiquement.</p>
+      ${DAYS.map(d => `<label>Jour ${d.day} · ${esc(d.titleFr)}<input class="p-vid" data-day="${d.day}" value="${esc(DB.videos()[d.day] || "")}" placeholder="https://youtu.be/..."></label>`).join("")}
+      <button class="btn" id="p-vsave">💾 Enregistrer les vidéos</button> <span id="p-vres"></span>
+      <p class="hint">Hors connexion : installez <a href="https://f-droid.org/packages/com.github.libretube/" target="_blank" rel="noopener">LibreTube</a> sur le téléphone. Le bouton « 📥 LibreTube » du round Écoute y ouvre la vidéo ; téléchargez-la avec les sous-titres anglais avant le voyage.</p></div>
     <div class="card"><h3>Voix et micro</h3>
       <label>Accent <select id="p-accent"><option value="en-GB">Britannique (en-GB)</option><option value="en-US">Américain (en-US)</option></select></label>
       <p>Reconnaissance vocale : ${S.canRecognize ? "✅ disponible" : "❌ indisponible sur ce navigateur (utilisez Chrome sur Android). Le parent jugera avec 👍/🔁."}</p>
@@ -487,6 +512,15 @@ function parentScreen() {
     document.getElementById("p-base").textContent = Math.round(b * 100) + " %";
     box.innerHTML = `<p>✅ Calibrage terminé (${res.filter(Boolean).length}/8 mots entendus). Marge retenue : ${Math.round(b * 100)} %.</p>`;
   };
+  document.getElementById("p-vsave").onclick = async () => {
+    const res = document.getElementById("p-vres"); let bad = 0, ok = true;
+    for (const inp of document.querySelectorAll(".p-vid")) {
+      const v = inp.value.trim();
+      if (v && !youtubeId(v)) { bad++; inp.style.borderColor = "red"; continue; }
+      inp.style.borderColor = ""; ok = (await DB.saveVideo(+inp.dataset.day, v)) && ok;
+    }
+    res.textContent = bad ? `${bad} lien(s) non reconnu(s).` : ok ? "✅ Enregistré dans la base." : "Enregistré sur le téléphone (base injoignable).";
+  };
   const acc = document.getElementById("p-accent"); acc.value = S.getAccent(); acc.onchange = () => S.setAccent(acc.value);
   document.getElementById("p-savekey").onclick = async () => {
     if (!DB.setPlayerKey(document.getElementById("p-key").value)) return FX.flash("CODE ?", "bad");
@@ -516,7 +550,7 @@ window.addEventListener("hashchange", route);
   route();
   if (PH.enabled()) PH.load();
   if (DB.playerKey()) {
-    await DB.loadPlayer(); personalize(DB.friends()); await DB.flush(); await DB.syncDown();
+    await DB.loadPlayer(); personalize(DB.friends()); await DB.loadVideos(); await DB.flush(); await DB.syncDown();
     route();
   }
   if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
