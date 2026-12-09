@@ -15,7 +15,7 @@ Pour un enfant francophone de 11 ans (niveau A1 vers A2). Objectifs : prononciat
 | 7. 🎤 Boss Challenge | 15 min | Défi oral avec un parent + virelangue + enregistrement |
 | 8. ⭐ Results | 5 min | Bilan : étoiles du jour et 3 mots retenus |
 
-Conseils : même heure chaque jour ; casque ou pièce calme pour le micro ; le parent est présent au round 7 (défi oral) et pendant le premier quart d'heure du jour 1 pour montrer les boutons. Le boss du jour est K.O. quand le score du stage atteint 70 %.
+Conseils : même heure chaque jour ; pièce calme pour le micro ; le parent est présent au round 7 (défi oral) et pendant le premier quart d'heure du jour 1 pour montrer les boutons. Le boss du jour est K.O. quand le score du stage atteint 70 %.
 
 Règle d'or : on refait un mot rouge 2 ou 3 fois maximum, puis on passe. L'objectif est d'être compris, pas d'être parfait.
 
@@ -30,7 +30,7 @@ Règle d'or : on refait un mot rouge 2 ou 3 fois maximum, puis on passe. L'objec
 - Virelangue : *Harry's happy horse hops high on the hill.*
 - Phrases à dire : « Hello, my name is Sam. » ; « I am eleven years old. » ; « I have got a brother and a sister. » ; « My mum is a teacher. » ; « My dad likes cooking. » ; « We live in a big house. » ; « I have got a dog called Biscuit. » ; « How old are you? »
 - Compréhension orale : histoire « Meet Sam » (3 écoutes max, 5 questions)
-- Compréhension écrite : « A message from Lucy » (4 questions, vocabulaire : pen friend = correspondant(e), eyes = yeux, favourite = préféré(e), write soon = écris-moi vite)
+- Compréhension écrite : « A message from Leo » (4 questions, vocabulaire : pen friend = correspondant(e), eyes = yeux, favourite = préféré(e), write soon = écris-moi vite)
 - Défi oral : Présente-toi en anglais : ton prénom, ton âge, ta ville, ta famille, ton animal (ou celui que tu voudrais).
 
 ## Jour 2 · 🏫 School and friends (L'école et les copains)
@@ -133,4 +133,4 @@ Règle d'or : on refait un mot rouge 2 ou 3 fois maximum, puis on passe. L'objec
 
 ## Fiabilité de la vérification de prononciation
 
-Voir le README du dépôt (section « Fiabilité »).
+Deux modes. Par défaut, la reconnaissance vocale de Chrome vérifie que la phrase est compréhensible (fiable pour les mots oubliés, trop indulgente sur un son raté au milieu d'une phrase, parfois trop sévère avec une voix d'enfant ou du bruit). Le mode expert (espace parent) utilise un modèle open source qui écrit les sons réellement prononcés et les compare son par son : plus exigeant sur les sons ciblés, mais entraîné sur des voix d'adultes américains. Dans les deux cas : un indicateur, et l'oreille du parent comme juge final.
