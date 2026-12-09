@@ -113,3 +113,14 @@ export async function saveVideo(day, url) {
   const k = playerKey(); if (!k) return false;
   try { await rpc("e4k_set_video", { p_key: k, p_day: day, p_url: url || "" }); return true; } catch (e) { return false; }
 }
+
+// ---- Combattants personnalisés (noms, emojis, photos) sauvegardés dans la base
+export async function getFighters() {
+  const k = playerKey(); if (!k) return null;
+  try { return await rpc("e4k_get_fighters", { p_key: k }); } catch (e) { return null; }
+}
+export async function setFighter(slot, name, emoji, photo = null, setPhoto = false) {
+  const k = playerKey(); if (!k) return false;
+  try { await rpc("e4k_set_fighter", { p_key: k, p_slot: slot, p_name: name || null, p_emoji: emoji || null, p_photo: photo, p_set_photo: setPhoto }); return true; }
+  catch (e) { return false; }
+}
