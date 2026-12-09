@@ -124,3 +124,29 @@ export async function setFighter(slot, name, emoji, photo = null, setPhoto = fal
   try { await rpc("e4k_set_fighter", { p_key: k, p_slot: slot, p_name: name || null, p_emoji: emoji || null, p_photo: photo, p_set_photo: setPhoto }); return true; }
   catch (e) { return false; }
 }
+
+// ---- Comptes (identifiant + mot de passe) : retrouver le joueur sur n'importe quel appareil
+export async function login(user, pass) {
+  const k = await rpc("fighter_login", { p_user: user, p_pass: pass });
+  if (!k) return false;
+  setPlayerKey(k); localStorage.removeItem("e4k_fighters_synced"); localStorage.setItem("e4k_account", user.trim().toLowerCase());
+  return true;
+}
+export async function signup(user, pass, name) {
+  const k = await rpc("fighter_signup", { p_user: user, p_pass: pass, p_name: name });
+  setPlayerKey(k); localStorage.setItem("e4k_account", user.trim().toLowerCase());
+  return true;
+}
+export async function setPassword(user, pass) {
+  const ok = await rpc("fighter_set_password", { p_key: playerKey(), p_user: user, p_pass: pass });
+  if (ok) localStorage.setItem("e4k_account", user.trim().toLowerCase());
+  return ok;
+}
+export async function accountName() {
+  const k = playerKey(); if (!k) return null;
+  try { const u = await rpc("fighter_account_name", { p_key: k }); if (u) localStorage.setItem("e4k_account", u); return u; }
+  catch { return localStorage.getItem("e4k_account"); }
+}
+export function logout() {
+  ["e4k_player_key","e4k_player_name","e4k_progress","e4k_queue","e4k_friends","e4k_names","e4k_fighters_synced","e4k_account"].forEach(k => localStorage.removeItem(k));
+}
