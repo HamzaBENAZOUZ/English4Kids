@@ -1,4 +1,4 @@
-# Bootcamp d'anglais « Word Fighter » : 8 jours, 2 heures par jour
+# Bootcamp d'anglais « English Fighter » : 8 jours, 2 heures par jour
 
 Pour un enfant francophone de 11 ans (niveau A1 vers A2). Objectifs : prononciation, compréhension orale, compréhension écrite. Tout se fait dans l'app, en anglais, avec une aide en français cachée derrière le bouton 🇫🇷 Help.
 
