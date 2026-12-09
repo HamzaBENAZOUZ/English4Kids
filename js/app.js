@@ -442,7 +442,12 @@ function parentScreen() {
       <p>Un modèle de reconnaissance de <b>phonèmes</b> (wav2vec2, licence Apache-2.0) tourne directement dans le téléphone : il écrit les sons réellement prononcés (ex. /sɪŋk/ au lieu de /θɪŋk/), et l'app les compare à la prononciation de référence. Rien n'est envoyé sur un serveur.</p>
       <p class="hint">Téléchargement unique d'environ 355 Mo (à faire en Wi-Fi), puis il reste en cache. Analyse en 1 à 5 s selon le téléphone. Référence : accent américain.</p>
       <label><input type="checkbox" id="p-expert" ${PH.enabled() ? "checked" : ""} style="width:auto"> Activer le mode expert</label>
-      <div id="p-expert-state"></div></div>
+      <div id="p-expert-state"></div>
+      <h3 style="margin-top:12px">Adapter à la voix d'Alexandre</h3>
+      <label>Sévérité <select id="p-level"><option value="easy">Indulgent (pour démarrer)</option><option value="normal">Normal</option><option value="strict">Exigeant</option></select></label>
+      <p class="hint">Calibrage : il dit 8 mots faciles. L'app mesure combien le modèle se trompe sur sa voix quand il prononce bien, et retire cette marge des scores. Les sons ciblés (TH, H, ship/sheep…) restent vérifiés. Calibrage actuel : <b id="p-base">${PH.baseline() ? Math.round(PH.baseline() * 100) + " %" : "aucun"}</b></p>
+      <button class="btn" id="p-calib">🎯 Calibrer sur sa voix</button>
+      <div id="p-calib-box"></div></div>
     <div class="card"><h3>Progression</h3><table class="scores"><tr><th>Jour</th>${GROUPS.map(g => `<th>${g.label}</th>`).join("")}<th>Total</th></tr>
       ${DAYS.map(d => `<tr><td>${d.day}. ${esc(d.titleFr)}</td>${GROUPS.map(g => `<td>${groupScore(d, g.id)}%</td>`).join("")}<td><b>${stageScore(d)}%</b>${stageScore(d) >= KO_AT ? " ✔" : ""}</td></tr>`).join("")}</table></div>
     <div class="card"><h3>Déroulé d'une séance (2 h)</h3><ol>${PLAN.map(p => `<li><b>${p.min} min</b> · ${p.icon} ${esc(p.fr)}</li>`).join("")}</ol>
@@ -460,7 +465,28 @@ function parentScreen() {
     st.status === "loading" ? `⏳ Téléchargement / chargement du modèle : ${st.progress} %` :
     st.status === "error" ? "❌ Erreur : " + st.error : "…"; };
   paint(PH.state); const off = PH.onState(st => document.body.contains(stEl) ? paint(st) : off());
-  document.getElementById("p-expert").onchange = e => { PH.setEnabled(e.target.checked); paint(PH.state); };
+  document.getElementById("p-expert").onchange = e => { PH.setEnabled(e.target.checked); paint(PH.state); document.getElementById("p-accent").value = S.getAccent(); };
+  const lvl = document.getElementById("p-level"); lvl.value = PH.level(); lvl.onchange = () => PH.setLevel(lvl.value);
+  document.getElementById("p-calib").onclick = async () => {
+    const box = document.getElementById("p-calib-box");
+    if (!PH.enabled()) { box.textContent = "Activez d'abord le mode expert."; return; }
+    if (!PH.ready()) { box.textContent = "Patientez : le modèle n'est pas encore chargé."; return; }
+    const res = [];
+    for (const w of PH.CALIB_WORDS) {
+      box.innerHTML = `<p class="say" style="font-size:2em">${w}</p><p>Écoute, puis dis le mot…</p>`;
+      await S.speak(w, 0.8);
+      try {
+        const audio = await PH.capture({ maxMs: 5000 });
+        if (!audio) { res.push(null); continue; }
+        box.innerHTML += "<p>🔬 …</p>";
+        const ipa = await PH.recognize(audio);
+        res.push(PH.rawCost(w, ipa));
+      } catch (e) { box.textContent = "Erreur micro : " + (e.message || e); return; }
+    }
+    const b = PH.setBaselineFrom(res);
+    document.getElementById("p-base").textContent = Math.round(b * 100) + " %";
+    box.innerHTML = `<p>✅ Calibrage terminé (${res.filter(Boolean).length}/8 mots entendus). Marge retenue : ${Math.round(b * 100)} %.</p>`;
+  };
   const acc = document.getElementById("p-accent"); acc.value = S.getAccent(); acc.onchange = () => S.setAccent(acc.value);
   document.getElementById("p-savekey").onclick = async () => {
     if (!DB.setPlayerKey(document.getElementById("p-key").value)) return FX.flash("CODE ?", "bad");
