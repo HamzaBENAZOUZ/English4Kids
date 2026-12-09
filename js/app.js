@@ -6,7 +6,7 @@ import * as FX from "./fx.js";
 
 const $app = document.getElementById("app");
 // Version de l'app web : à changer en même temps que version.json à chaque mise en ligne.
-const WEB_VERSION = "2026.12.09-4";
+const WEB_VERSION = "2026.12.09-5";
 const APK_RELEASE_API = "https://api.github.com/repos/HamzaBENAZOUZ/English4Kids/releases/tags/apk-latest";
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const dayOf = n => DAYS[n - 1];
@@ -23,6 +23,35 @@ async function loadPhotos() {
     if (PHOTOS[k]) URL.revokeObjectURL(PHOTOS[k]);
     if (b) PHOTOS[k] = URL.createObjectURL(b); else delete PHOTOS[k];
   }
+}
+const SLOTS = () => ["fighter", ...DAYS.map(d => "boss" + d.day)];
+const blobToDataUrl = b => new Promise(r => { const fr = new FileReader(); fr.onload = () => r(fr.result); fr.readAsDataURL(b); });
+async function pushFighter(slot, photoAction) {
+  const c = customNames();
+  if (photoAction === "set") { const b = await FX.getPhoto(slot); return DB.setFighter(slot, c[slot], c["emoji_" + slot], b ? await blobToDataUrl(b) : null, true); }
+  if (photoAction === "delete") return DB.setFighter(slot, c[slot], c["emoji_" + slot], null, true);
+  return DB.setFighter(slot, c[slot], c["emoji_" + slot]);
+}
+// Synchronise avec la base : envoie d'abord ce qui n'existe que sur cet appareil, puis récupère la version de la base.
+async function syncFighters() {
+  if (!DB.playerKey()) return;
+  if (!localStorage.getItem("e4k_fighters_synced")) {
+    for (const slot of SLOTS()) {
+      const c = customNames();
+      if (c[slot] || c["emoji_" + slot] || PHOTOS[slot]) await pushFighter(slot, PHOTOS[slot] ? "set" : null);
+    }
+  }
+  const rows = await DB.getFighters(); if (!rows) return;
+  localStorage.setItem("e4k_fighters_synced", "1");
+  const c = customNames();
+  for (const r of rows) {
+    if (r.name) c[r.slot] = r.name; else delete c[r.slot];
+    if (r.emoji) c["emoji_" + r.slot] = r.emoji; else delete c["emoji_" + r.slot];
+    if (r.photo) { const b = await (await fetch(r.photo)).blob(); await FX.savePhoto(r.slot, b); }
+    else await FX.deletePhoto(r.slot);
+  }
+  localStorage.setItem("e4k_names", JSON.stringify(c));
+  await loadPhotos();
 }
 function avatar(key, emoji) {
   if (PHOTOS[key]) return `<img class="avatar" src="${PHOTOS[key]}" alt="">`;
@@ -672,7 +701,7 @@ function namesScreen() {
     <div class="card">${row("fighter", "Your fighter", "🥋", DB.playerName())}
     ${DAYS.map(d => row("boss" + d.day, `Stage ${d.day} boss`, d.boss.emoji, d.boss.name)).join("")}
     <button class="btn" id="n-save">💾 SAVE NAMES</button>
-    <p class="hint">Photos and names stay on this phone.</p></div>
+    <p class="hint">Photos and names are saved in your account and come back on every device.</p></div>
     <div class="foot"><a href="#/">◀ Stage select</a></div></div>`;
   const saveNames = () => {
     const o = { ...customNames(), fighter: document.getElementById("n-fighter").value.trim().slice(0, 24) };
@@ -684,12 +713,17 @@ function namesScreen() {
     saveNames();
     try { await FX.savePhoto(inp.dataset.key, await FX.squarePhoto(f)); } catch (e) { FX.flash("ERROR", "bad"); return; }
     await loadPhotos(); FX.flash("PHOTO!", "good"); namesScreen();
+    pushFighter(inp.dataset.key, "set");
   });
-  const setEmoji = (key, e) => { saveNames(); const o = customNames(); o["emoji_" + key] = e; localStorage.setItem("e4k_names", JSON.stringify(o)); namesScreen(); };
+  const setEmoji = (key, e) => { saveNames(); const o = customNames(); o["emoji_" + key] = e; localStorage.setItem("e4k_names", JSON.stringify(o)); namesScreen(); pushFighter(key); };
   document.querySelectorAll(".n-emoji").forEach(b => b.onclick = () => setEmoji(b.dataset.key, b.dataset.e));
   document.querySelectorAll(".n-emoji-free").forEach(inp => inp.onchange = () => { const v = inp.value.trim(); if (v) setEmoji(inp.dataset.key, Array.from(v).slice(0, 2).join("")); });
-  document.querySelectorAll(".n-del").forEach(b => b.onclick = async () => { saveNames(); await FX.deletePhoto(b.dataset.key); await loadPhotos(); namesScreen(); });
-  document.getElementById("n-save").onclick = () => { saveNames(); FX.flash("SAVED!", "good"); location.hash = "#/"; };
+  document.querySelectorAll(".n-del").forEach(b => b.onclick = async () => { saveNames(); await FX.deletePhoto(b.dataset.key); await loadPhotos(); namesScreen(); pushFighter(b.dataset.key, "delete"); });
+  document.getElementById("n-save").onclick = async () => {
+    saveNames(); FX.flash("SAVED!", "good");
+    await Promise.all(SLOTS().map(sl => pushFighter(sl)));
+    location.hash = "#/";
+  };
 }
 
 function parentScreen() {
@@ -800,7 +834,8 @@ function parentScreen() {
   const acc = document.getElementById("p-accent"); acc.value = S.getAccent(); acc.onchange = () => S.setAccent(acc.value);
   document.getElementById("p-savekey").onclick = async () => {
     if (!DB.setPlayerKey(document.getElementById("p-key").value)) return FX.flash("CODE ?", "bad");
-    await DB.loadPlayer(); await DB.syncDown(); parentScreen();
+    await DB.loadPlayer(); personalize(DB.friends()); await DB.loadVideos(); await DB.syncDown();
+    localStorage.removeItem("e4k_fighters_synced"); await syncFighters().catch(() => {}); parentScreen();
   };
   document.getElementById("p-sync").onclick = async () => { await DB.flush(); const ok = await DB.syncDown(); FX.flash(ok ? "SYNC OK" : "OFFLINE", ok ? "good" : "bad"); parentScreen(); };
   document.getElementById("p-test").onclick = async () => {
@@ -834,6 +869,7 @@ window.addEventListener("e4k-voices", () => { if (location.hash.startsWith("#/vo
   pullSharedFiles();
   if (DB.playerKey()) {
     await DB.loadPlayer(); personalize(DB.friends()); await DB.loadVideos(); await DB.flush(); await DB.syncDown();
+    await loadPhotos().catch(() => {}); await syncFighters().catch(() => {});
     route();
   }
   if ("serviceWorker" in navigator && !NATIVE) navigator.serviceWorker.register("sw.js").catch(() => {});
