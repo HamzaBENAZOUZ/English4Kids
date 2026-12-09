@@ -6,7 +6,7 @@ import * as FX from "./fx.js";
 
 const $app = document.getElementById("app");
 // Version de l'app web : à changer en même temps que version.json à chaque mise en ligne.
-const WEB_VERSION = "2026.12.09-1";
+const WEB_VERSION = "2026.12.09-2";
 const APK_RELEASE_API = "https://api.github.com/repos/HamzaBENAZOUZ/English4Kids/releases/tags/apk-latest";
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const dayOf = n => DAYS[n - 1];
@@ -323,7 +323,7 @@ function homeScreen() {
         </a>`;
       }).join("")}
     </div>
-    <div class="foot"><a href="#/names">✏️ Fighters</a> · <a href="#/parent">👨‍👦 Parents</a></div>
+    <div class="foot"><a href="#/names">✏️ Fighters</a> · <a href="#/voice">🗣️ Voice</a> · <a href="#/parent">👨‍👦 Parents</a></div>
   </div>`;
   document.getElementById("logo").onclick = () => { FX.sfx("round"); checkUpdates(); };
 }
@@ -576,6 +576,50 @@ async function importScreen() {
   };
 }
 
+function voiceScreen() {
+  current = null;
+  const all = localStorage.getItem("e4k_voice_all") === "1";
+  const vs = S.listVoices().filter(v => all || /^en[-_]/i.test(v.lang)).sort((a, b) => a.lang.localeCompare(b.lang) || a.name.localeCompare(b.name));
+  const cur = S.getVoiceName(), rate = S.getRate();
+  const rates = []; for (let r = 0.5; r <= 1.201; r += 0.05) rates.push(Math.round(r * 100) / 100);
+  $app.innerHTML = `<div class="screen home"><h2 class="logo small">VOICE</h2>
+    <div class="card"><h3>🗣️ Voice</h3>
+      ${!S.canSpeak ? "<p>Speech is not available on this device.</p>" : !vs.length ? `<p>No voice found yet. <button class="mini" id="v-reload">🔄 Reload</button></p>
+        <div class="fr">Sur Android : Paramètres → Système → Langues → Synthèse vocale → installez les voix anglaises de « Services vocaux Google ».</div>` : `
+      <div class="voices">
+        <label class="voice ${!cur ? "sel" : ""}"><input type="radio" name="voice" value="" ${!cur ? "checked" : ""}> <b>Automatic</b> <span class="hint">(${esc(S.getAccent())})</span></label>
+        ${vs.map(v => `<label class="voice ${v.name === cur ? "sel" : ""}"><input type="radio" name="voice" value="${esc(v.name)}" ${v.name === cur ? "checked" : ""}>
+          <b>${esc(v.name)}</b> <span class="hint">${esc(v.lang)}${v.localService ? " · offline ✔" : " · online"}</span>
+          <button class="mini v-try" data-v="${esc(v.name)}">▶</button></label>`).join("")}
+      </div>`}
+      <label class="inline"><input type="checkbox" id="v-all" ${all ? "checked" : ""} style="width:auto"> Show all languages</label></div>
+    <div class="card"><h3>⏩ Speed: <span id="v-rate-val">${rate.toFixed(2)}</span></h3>
+      <div class="rates">${rates.map(r => `<button class="mini v-rate ${Math.abs(r - rate) < 0.001 ? "sel" : ""}" data-r="${r}">${r.toFixed(2)}</button>`).join("")}</div>
+      <p class="hint">0.90 = normal speed for the bootcamp. The 🐢 button is always slower than this.</p></div>
+    <div class="card center"><button class="btn big" id="v-test">🔊 TEST</button>
+      <p class="hint">"Hello ${esc(DB.playerName())}! Three thin thinkers think on Thursday."</p>
+      <div class="fr help">Les voix « offline ✔ » marchent sans Internet (avion).</div></div>
+    <div class="foot"><a href="#/">◀ Stage select</a> · <a href="#/parent">👨‍👦 Parents</a></div></div>`;
+  const sample = () => `Hello ${DB.playerName()}! Three thin thinkers think on Thursday.`;
+  document.querySelectorAll('input[name="voice"]').forEach(r => r.onchange = () => {
+    S.setVoiceName(r.value);
+    const v = S.listVoices().find(x => x.name === r.value);
+    if (v && /^en[-_](GB|US)/i.test(v.lang)) S.setAccent(v.lang.replace("_", "-").slice(0, 5));
+    document.querySelectorAll(".voice").forEach(l => l.classList.toggle("sel", l.contains(r)));
+    S.speak(sample());
+  });
+  document.querySelectorAll(".v-try").forEach(b => b.onclick = e => {
+    e.preventDefault(); const prev = S.getVoiceName(); S.setVoiceName(b.dataset.v); S.speak(sample()); S.setVoiceName(prev);
+  });
+  document.querySelectorAll(".v-rate").forEach(b => b.onclick = () => {
+    S.setRate(+b.dataset.r); document.getElementById("v-rate-val").textContent = (+b.dataset.r).toFixed(2);
+    document.querySelectorAll(".v-rate").forEach(x => x.classList.toggle("sel", x === b)); S.speak(sample());
+  });
+  document.getElementById("v-all").onchange = e => { localStorage.setItem("e4k_voice_all", e.target.checked ? "1" : "0"); voiceScreen(); };
+  document.getElementById("v-test").onclick = () => S.speak(sample());
+  document.getElementById("v-reload")?.addEventListener("click", voiceScreen);
+}
+
 function namesScreen() {
   current = null;
   const c = customNames();
@@ -633,7 +677,7 @@ function parentScreen() {
       <label style="margin-top:10px">Application LibreTube utilisée <select id="p-lt"><option value="com.github.libretube.debug">LibreTube English Fighter (ton fork, build GitHub Actions)</option><option value="com.github.libretube">LibreTube officiel (F-Droid)</option></select></label>
       <p class="hint">Mode avion avec ton LibreTube : bouton « Download (LibreTube) » du round Écoute → Télécharger (qualité + sous-titres English) → Téléchargements → ⋮ → « Send to English Fighter » → English Fighter. Le jour est reconnu automatiquement si le lien YouTube est renseigné ci-dessus.</p>
       <p class="hint">Les liens sont enregistrés dans la base ; les fichiers restent dans le téléphone (pas assez de place dans la base, et inutile en avion). Pour obtenir le fichier et les sous-titres, téléchargez-les avec l'outil de votre choix (par exemple LibreTube, puis exportez le fichier).</p></div>
-    <div class="card"><h3>Voix et micro</h3>
+    <div class="card"><h3>Voix et micro</h3><p><a class="btn" href="#/voice">🗣️ Choisir la voix et la vitesse</a></p>
       <label>Accent <select id="p-accent"><option value="en-GB">Britannique (en-GB)</option><option value="en-US">Américain (en-US)</option></select></label>
       <p>Reconnaissance vocale : ${S.canRecognize ? "✅ disponible" : "❌ indisponible sur ce navigateur (utilisez Chrome sur Android). Le parent jugera avec 👍/🔁."}</p>
       <button class="btn" id="p-test">🎙️ Tester le micro</button> <span id="p-testres"></span></div>
@@ -735,9 +779,11 @@ function route() {
   if (parts[0] === "parent") return parentScreen();
   if (parts[0] === "names") return namesScreen();
   if (parts[0] === "import") return importScreen();
+  if (parts[0] === "voice") return voiceScreen();
   homeScreen();
 }
 window.addEventListener("hashchange", route);
+if ("speechSynthesis" in window) speechSynthesis.addEventListener?.("voiceschanged", () => { if (location.hash.startsWith("#/voice")) voiceScreen(); });
 
 (async function init() {
   const u = new URL(location.href), apkV = u.searchParams.get("apk");

@@ -207,3 +207,12 @@ body.shake { animation: shake .4s; }
 .logo#logo { cursor: pointer; }
 .ver { text-align: center; color: var(--muted); font-size: 12px; margin: 0 0 6px; }
 #update-box hr { border: 0; border-top: 1px solid #fff3; margin: 12px 0; }
+.voices { display: grid; gap: 6px; max-height: 50vh; overflow-y: auto; margin-bottom: 8px; }
+.voice { display: flex; align-items: center; gap: 8px; padding: 8px; border: 1px solid #fff3; border-radius: 6px; color: #fff; cursor: pointer; }
+.voice input { width: auto; margin: 0; }
+.voice .v-try { margin-left: auto; }
+.voice.sel { border-color: var(--line); background: #ffcc0022; }
+.rates { display: flex; flex-wrap: wrap; gap: 6px; }
+.rates .mini { font-size: 16px; padding: 6px 8px; }
+.rates .mini.sel { background: var(--line); color: #000; }
+label.inline { display: flex; gap: 8px; align-items: center; }
