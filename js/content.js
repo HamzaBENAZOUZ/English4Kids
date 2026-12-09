@@ -3,7 +3,7 @@
 // {F1}..{F9} = prénoms des amis, lus dans la base (e4k_learners.friends) et insérés au démarrage.
 export const DAYS = [
   {
-    day: 1, special: "H-BLAST!", boss: { name: "Juniper the Silent Ghost", emoji: "👻", intro: "He steals every H! Say your H loud to beat him.", introFr: "Le Fantôme Muet vole tous les H !" },
+    day: 1, special: "H-BLAST!", boss: { name: "Ryder the Silent Ghost", emoji: "👻", intro: "He steals every H! Say your H loud to beat him.", introFr: "Le Fantôme Muet vole tous les H !" },
     emoji: "👋", title: "Me and my family", titleFr: "Moi et ma famille",
     sound: {
       name: "The H sound", ipa: "/h/",
@@ -51,7 +51,7 @@ export const DAYS = [
     }
   },
   {
-    day: 2, special: "TH-UNDER STRIKE!", boss: { name: "Cassius the Snake", emoji: "🐍", intro: "He turns every TH into S. Show him your tongue!", introFr: "Le Serpent transforme les TH en S." },
+    day: 2, special: "TH-UNDER STRIKE!", boss: { name: "Kenneth the Snake", emoji: "🐍", intro: "He turns every TH into S. Show him your tongue!", introFr: "Le Serpent transforme les TH en S." },
     emoji: "🏫", title: "School and friends", titleFr: "L'école et les copains",
     sound: {
       name: "The TH sound", ipa: "/θ/ et /ð/",
@@ -99,7 +99,7 @@ export const DAYS = [
     }
   },
   {
-    day: 3, special: "EEE-LECTRIC KICK!", boss: { name: "Blossom the Sheep", emoji: "🐑", intro: "He mixes up ship and sheep.", introFr: "Il confond ship et sheep." },
+    day: 3, special: "EEE-LECTRIC KICK!", boss: { name: "Chester the Sheep", emoji: "🐑", intro: "He mixes up ship and sheep.", introFr: "Il confond ship et sheep." },
     emoji: "🍕", title: "Food and drinks", titleFr: "La nourriture",
     sound: {
       name: "Short I vs long EE", ipa: "/ɪ/ et /iː/",
@@ -147,7 +147,7 @@ export const DAYS = [
     }
   },
   {
-    day: 4, special: "ROARING R!", boss: { name: "Zachary Rex", emoji: "🦖", intro: "His R comes from the throat. Yours will be English!", introFr: "Son R vient de la gorge." },
+    day: 4, special: "ROARING R!", boss: { name: "Gunnar Rex", emoji: "🦖", intro: "His R comes from the throat. Yours will be English!", introFr: "Son R vient de la gorge." },
     emoji: "🦊", title: "Animals and nature", titleFr: "Les animaux et la nature",
     sound: {
       name: "The English R", ipa: "/r/",
@@ -195,7 +195,7 @@ export const DAYS = [
     }
   },
   {
-    day: 5, special: "CUP CRUSHER!", boss: { name: "Captain Lucas", emoji: "🧢", intro: "Cup or cap? He never knows.", introFr: "Cup ou cap ? Il ne sait jamais." },
+    day: 5, special: "CUP CRUSHER!", boss: { name: "Captain Blake", emoji: "🧢", intro: "Cup or cap? He never knows.", introFr: "Cup ou cap ? Il ne sait jamais." },
     emoji: "⚽", title: "Sports and hobbies", titleFr: "Sports et loisirs",
     sound: {
       name: "Cup or cap?", ipa: "/ʌ/ et /æ/",
@@ -243,7 +243,7 @@ export const DAYS = [
     }
   },
   {
-    day: 6, special: "PAST-TENSE PUNCH!", boss: { name: "Marlowe the Robot", emoji: "🤖", intro: "He says walk-ED! Beat him with real past tense.", introFr: "Il dit « walk-èd » !" },
+    day: 6, special: "PAST-TENSE PUNCH!", boss: { name: "Zander the Robot", emoji: "🤖", intro: "He says walk-ED! Beat him with real past tense.", introFr: "Il dit « walk-èd » !" },
     emoji: "🏙️", title: "Yesterday in town", titleFr: "Hier en ville (le passé)",
     sound: {
       name: "The -ED endings", ipa: "/t/, /d/, /ɪd/",
@@ -291,7 +291,7 @@ export const DAYS = [
     }
   },
   {
-    day: 7, special: "BIRD-WORD WHIRL!", boss: { name: "Kingsley the Blur", emoji: "🌪️", intro: "He blurs every bird and word.", introFr: "Il brouille bird et word." },
+    day: 7, special: "BIRD-WORD WHIRL!", boss: { name: "Dhruv the Blur", emoji: "🌪️", intro: "He blurs every bird and word.", introFr: "Il brouille bird et word." },
     emoji: "✈️", title: "Holidays and weather", titleFr: "Vacances et météo",
     sound: {
       name: "The BIRD sound", ipa: "/ɜː/",
@@ -339,7 +339,7 @@ export const DAYS = [
     }
   },
   {
-    day: 8, special: "ULTIMATE ENGLISH COMBO!", boss: { name: "Dexter the Accent Master", emoji: "👹", intro: "The final boss. Use everything you learned!", introFr: "Le boss final." },
+    day: 8, special: "ULTIMATE ENGLISH COMBO!", boss: { name: "Camden the Accent Master", emoji: "👹", intro: "The final boss. Use everything you learned!", introFr: "Le boss final." },
     emoji: "🏆", title: "Final challenge", titleFr: "Le grand défi final",
     sound: {
       name: "All the sounds", ipa: "/h/ /θ/ /iː/ /r/ /ʌ/ -ed /ɜː/",
