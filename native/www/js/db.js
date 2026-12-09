@@ -1,0 +1,115 @@
+// Progression : stockée sur l'appareil et synchronisée avec Supabase (fonctions RPC e4k_*).
+// Aucune donnée personnelle dans le code : le prénom est lu dans la base grâce au code joueur.
+const SUPABASE_URL = "https://jmmwzrwdavufrzwaigrc.supabase.co";
+const SUPABASE_KEY = "sb_publishable_xsxn3KTwZw2IN82lyuJQ_Q_BKHrZdLD"; // clé publique (publishable)
+
+const LS = { key: "e4k_player_key", name: "e4k_player_name", prog: "e4k_progress", queue: "e4k_queue" };
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+async function rpc(fn, args) {
+  const r = await fetch(`${SUPABASE_URL}/rest/v1/rpc/${fn}`, {
+    method: "POST",
+    headers: { apikey: SUPABASE_KEY, "Content-Type": "application/json" },
+    body: JSON.stringify(args)
+  });
+  if (!r.ok) throw new Error(`${fn}: ${r.status}`);
+  const txt = await r.text();
+  return txt ? JSON.parse(txt) : null;
+}
+
+export function playerKey() { return localStorage.getItem(LS.key); }
+export function friends() { try { return JSON.parse(localStorage.getItem("e4k_friends")) || []; } catch { return []; } }
+export function playerName() { return localStorage.getItem(LS.name) || "Player 1"; }
+
+// Lit le code joueur dans l'URL (?k=...) la première fois, puis le garde sur l'appareil.
+export function captureKeyFromUrl() {
+  const u = new URL(location.href);
+  const k = u.searchParams.get("k");
+  if (k && UUID_RE.test(k)) {
+    localStorage.setItem(LS.key, k.toLowerCase());
+    u.searchParams.delete("k");
+    history.replaceState(null, "", u.pathname + u.search + u.hash);
+  }
+  return playerKey();
+}
+export function setPlayerKey(k) {
+  if (!UUID_RE.test(k.trim())) return false;
+  localStorage.setItem(LS.key, k.trim().toLowerCase());
+  localStorage.removeItem(LS.prog);
+  return true;
+}
+
+export async function loadPlayer() {
+  const k = playerKey(); if (!k) return null;
+  try {
+    const rows = await rpc("e4k_get_learner_v2", { p_key: k });
+    if (rows && rows[0]) {
+      localStorage.setItem(LS.name, rows[0].name);
+      localStorage.setItem("e4k_friends", JSON.stringify(rows[0].friends || []));
+    }
+  } catch (e) { /* hors ligne : on garde le prénom en cache */ }
+  return playerName();
+}
+
+// ---- progression locale : { "day|activity|item": bestScore }
+export function progress() { try { return JSON.parse(localStorage.getItem(LS.prog)) || {}; } catch { return {}; } }
+function saveProgress(p) { localStorage.setItem(LS.prog, JSON.stringify(p)); }
+export function best(day, activity, item) { return progress()[`${day}|${activity}|${item}`]; }
+
+export function record(day, activity, item, score, transcript = "") {
+  const p = progress();
+  const id = `${day}|${activity}|${item}`;
+  if (!(id in p) || score > p[id]) { p[id] = score; saveProgress(p); }
+  const q = JSON.parse(localStorage.getItem(LS.queue) || "[]");
+  q.push({ p_day: day, p_activity: activity, p_item: item, p_score: Math.round(score), p_transcript: (transcript || "").slice(0, 300) });
+  localStorage.setItem(LS.queue, JSON.stringify(q));
+  flush();
+}
+
+let flushing = false;
+export async function flush() {
+  const k = playerKey(); if (!k || flushing || !navigator.onLine) return;
+  flushing = true;
+  try {
+    let q = JSON.parse(localStorage.getItem(LS.queue) || "[]");
+    while (q.length) {
+      await rpc("e4k_log_attempt", { p_key: k, ...q[0] });
+      q.shift(); localStorage.setItem(LS.queue, JSON.stringify(q));
+    }
+  } catch (e) { /* on réessaiera plus tard */ }
+  flushing = false;
+}
+export function pendingCount() { return JSON.parse(localStorage.getItem(LS.queue) || "[]").length; }
+
+export async function syncDown() {
+  const k = playerKey(); if (!k) return false;
+  try {
+    const rows = await rpc("e4k_get_progress", { p_key: k });
+    const p = progress();
+    for (const r of rows || []) {
+      const id = `${r.day}|${r.activity}|${r.item}`;
+      if (!(id in p) || r.best_score > p[id]) p[id] = r.best_score;
+    }
+    saveProgress(p);
+    return true;
+  } catch (e) { return false; }
+}
+window.addEventListener("online", flush);
+
+// ---- Vidéos YouTube du round d'écoute (liens saisis par le parent, stockés dans la base)
+export function videos() { try { return JSON.parse(localStorage.getItem("e4k_videos")) || {}; } catch { return {}; } }
+export async function loadVideos() {
+  const k = playerKey(); if (!k) return videos();
+  try {
+    const rows = await rpc("e4k_get_videos", { p_key: k });
+    const v = {}; (rows || []).forEach(r => v[r.day] = r.url);
+    localStorage.setItem("e4k_videos", JSON.stringify(v));
+  } catch (e) {}
+  return videos();
+}
+export async function saveVideo(day, url) {
+  const v = videos(); if (url) v[day] = url; else delete v[day];
+  localStorage.setItem("e4k_videos", JSON.stringify(v));
+  const k = playerKey(); if (!k) return false;
+  try { await rpc("e4k_set_video", { p_key: k, p_day: day, p_url: url || "" }); return true; } catch (e) { return false; }
+}

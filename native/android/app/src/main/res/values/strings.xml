@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">English Fighter</string>
+    <string name="title_activity_main">English Fighter</string>
+    <string name="package_name">io.github.hamzabenazouz.englishfighter.app</string>
+    <string name="custom_url_scheme">io.github.hamzabenazouz.englishfighter.app</string>
+</resources>
