@@ -198,17 +198,78 @@ export function youtubeId(url) {
   return m ? m[1] : null;
 }
 function videoCard(day) {
-  const url = DB.videos()[day], id = youtubeId(url);
-  if (!id) return `<div class="card center video"><h3>🎬 VIDEO</h3><p>Your video is coming soon!</p>
-    <div class="fr help">Le parent ajoutera la vidéo du jour dans l'espace Parents.</div></div>`;
-  const watch = `https://www.youtube.com/watch?v=${id}`;
-  const intent = `intent://www.youtube.com/watch?v=${id}#Intent;scheme=https;package=com.github.libretube;S.browser_fallback_url=${encodeURIComponent("https://f-droid.org/packages/com.github.libretube/")};end`;
-  return `<div class="card video"><h3>🎬 VIDEO · English subtitles</h3>
-    <div class="yt"><iframe src="https://www.youtube-nocookie.com/embed/${id}?cc_load_policy=1&cc_lang_pref=en&hl=en&rel=0&modestbranding=1"
-      title="Video" allow="accelerometer; encrypted-media; gyroscope; picture-in-picture; fullscreen" allowfullscreen loading="lazy"></iframe></div>
-    <p>Watch it once with English subtitles. Then watch again and try to understand without reading!</p>
-    <div class="row"><a class="btn" href="${intent}">📥 LibreTube (offline)</a> <a class="btn" href="${watch}" target="_blank" rel="noopener">▶ YouTube</a></div>
-    <div class="fr help">Pour regarder hors connexion (avion) : « LibreTube » ouvre la vidéo dans l'app LibreTube. Appuie sur l'icône Télécharger, choisis la qualité et les sous-titres <b>English</b>, puis retrouve la vidéo dans l'onglet Téléchargements, même sans Internet. LibreTube doit être installé (F-Droid ou GitHub).</div></div>`;
+  const id = youtubeId(DB.videos()[day]);
+  return `<div class="card center video"><h3>🎬 VIDEO · English subtitles</h3>
+    <p>Watch the video of the day with English subtitles.</p>
+    <a class="btn big" href="#/day/${day}/video">🎬 WATCH</a> <span class="vbadge" data-day="${day}">${id ? "" : "coming soon"}</span>
+    <div class="fr help">La vidéo s'ouvre dans le lecteur de l'app, sur un écran à part. Si le parent l'a importée, elle marche sans Internet (avion).</div></div>`;
+}
+
+async function videoScreen(n) {
+  const d = dayOf(n); current = d;
+  const media = await FX.getMedia(n);
+  const id = youtubeId(DB.videos()[n]);
+  let body;
+  if (media && media.video) {
+    body = `<div class="player"><video id="vp" controls playsinline preload="metadata"></video></div>
+      <div class="row vctl">
+        <button class="btn" id="v-back5">⏪ 5 s</button>
+        <button class="btn" id="v-speed">🐢 x1</button>
+        <button class="btn" id="v-cc">CC: ON</button>
+        ${S.canRecognize || PH.enabled() ? `<button class="btn mic" id="v-say">🎙️ SAY THIS LINE</button>` : ""}
+      </div>
+      <div class="heard" id="v-heard"></div>
+      <div class="card"><h3>📜 SUBTITLES</h3><p class="hint">Tap a line to jump there.</p><div id="cues" class="cues">${media.subs ? "" : "<p class='hint'>No subtitle file.</p>"}</div></div>
+      <p class="hint">📦 Offline video ✔</p>`;
+  } else if (id) {
+    body = `<div class="yt"><iframe src="https://www.youtube-nocookie.com/embed/${id}?cc_load_policy=1&cc_lang_pref=en&hl=en&rel=0&modestbranding=1&playsinline=1"
+      title="Video" allow="accelerometer; encrypted-media; gyroscope; picture-in-picture; fullscreen" allowfullscreen></iframe></div>
+      <p class="hint">🌐 Online video. <span class="fr help">Pour l'avion, le parent doit importer le fichier de la vidéo dans l'espace Parents.</span></p>`;
+  } else {
+    body = `<div class="card center"><div class="big">🎬</div><p>Your video is coming soon!</p><div class="fr help">Le parent ajoute la vidéo dans l'espace Parents.</div></div>`;
+  }
+  $app.innerHTML = `<div class="screen stage-bg st${n} video-screen">
+    <div class="act-head"><a href="#/day/${n}/listen" class="back">◀</a><h2>🎬 Video · Stage ${n}</h2>${helpBtn()}</div>
+    ${body}
+    <div class="foot"><a class="btn next" href="#/day/${n}/listen">◀ BACK TO LISTENING</a></div></div>`;
+  const root = $app.firstElementChild; bindHelp(root);
+  if (!(media && media.video)) return;
+  const v = document.getElementById("vp");
+  const vurl = URL.createObjectURL(media.video); v.src = vurl;
+  let track = null;
+  if (media.subs) {
+    const t = document.createElement("track");
+    t.kind = "subtitles"; t.srclang = "en"; t.label = "English"; t.default = true;
+    t.src = URL.createObjectURL(new Blob([media.subs], { type: "text/vtt" }));
+    v.appendChild(t); track = t.track; track.mode = "showing";
+    t.addEventListener("load", () => {
+      const box = document.getElementById("cues");
+      box.innerHTML = Array.from(track.cues).map((c, i) => `<div class="cue" data-i="${i}" data-t="${c.startTime}">${esc(c.text.replace(/<[^>]+>/g, ""))}</div>`).join("");
+      box.querySelectorAll(".cue").forEach(el => el.onclick = () => { v.currentTime = +el.dataset.t + 0.01; v.play(); });
+    });
+    track.oncuechange = () => {
+      const act = track.activeCues && track.activeCues[0];
+      document.querySelectorAll(".cue.on").forEach(e => e.classList.remove("on"));
+      if (act) { const i = Array.from(track.cues).indexOf(act); const el = document.querySelector(`.cue[data-i="${i}"]`); if (el) { el.classList.add("on"); el.scrollIntoView({ block: "nearest" }); } }
+    };
+  }
+  document.getElementById("v-back5").onclick = () => { v.currentTime = Math.max(0, v.currentTime - 5); v.play(); };
+  const speeds = [1, 0.75, 0.5]; let si = 0;
+  document.getElementById("v-speed").onclick = e => { si = (si + 1) % speeds.length; v.playbackRate = speeds[si]; e.target.textContent = `🐢 x${speeds[si]}`; };
+  document.getElementById("v-cc").onclick = e => { if (!track) return; track.mode = track.mode === "showing" ? "hidden" : "showing"; e.target.textContent = "CC: " + (track.mode === "showing" ? "ON" : "OFF"); };
+  const say = document.getElementById("v-say");
+  if (say) say.onclick = async () => {
+    const cue = track && (track.activeCues[0] || Array.from(track.cues).filter(c => c.startTime <= v.currentTime).pop());
+    const out = document.getElementById("v-heard");
+    if (!cue) { out.textContent = "Play the video first!"; return; }
+    v.pause();
+    const line = cue.text.replace(/<[^>]+>/g, "").replace(/\s+/g, " ").trim();
+    out.innerHTML = `Say: <b>${esc(line)}</b>`;
+    say.classList.add("rec");
+    const r = await check(line, null, false, out);
+    say.classList.remove("rec");
+    if (r) { DB.record(n, "video", line.slice(0, 120), r.score, r.heard); hit(r.score); }
+  };
 }
 
 // ---------- Écrans ----------
@@ -455,10 +516,14 @@ function parentScreen() {
       ${link ? `<p class="hint">Lien à ouvrir sur un autre appareil pour retrouver la progression : <br><code>${esc(link)}</code></p>` : ""}
       <p class="hint">Envois en attente : ${DB.pendingCount()} · <button class="mini" id="p-sync">🔄 Synchroniser</button></p></div>
     <div class="card"><h3>🎬 Vidéos du round « Écoute » (une par jour)</h3>
-      <p class="hint">Collez un lien YouTube (youtube.com/watch?v=…, youtu.be/…, shorts…). Les liens sont enregistrés dans la base. Les sous-titres anglais sont activés automatiquement.</p>
-      ${DAYS.map(d => `<label>Jour ${d.day} · ${esc(d.titleFr)}<input class="p-vid" data-day="${d.day}" value="${esc(DB.videos()[d.day] || "")}" placeholder="https://youtu.be/..."></label>`).join("")}
-      <button class="btn" id="p-vsave">💾 Enregistrer les vidéos</button> <span id="p-vres"></span>
-      <p class="hint">Hors connexion : installez <a href="https://f-droid.org/packages/com.github.libretube/" target="_blank" rel="noopener">LibreTube</a> sur le téléphone. Le bouton « 📥 LibreTube » du round Écoute y ouvre la vidéo ; téléchargez-la avec les sous-titres anglais avant le voyage.</p></div>
+      <p class="hint">Pour chaque jour : collez le lien YouTube (lecture en ligne dans l'app, sous-titres anglais forcés) et/ou importez le fichier vidéo + ses sous-titres anglais (.srt ou .vtt) pour la lecture <b>hors connexion</b>, dans le lecteur de l'app.</p>
+      ${DAYS.map(d => `<div class="vday"><b>Jour ${d.day} · ${esc(d.titleFr)}</b>
+        <input class="p-vid" data-day="${d.day}" value="${esc(DB.videos()[d.day] || "")}" placeholder="https://youtu.be/...">
+        <div class="row"><label class="filebtn">📂 Vidéo<input type="file" accept="video/*" class="p-vfile" data-day="${d.day}" hidden></label>
+        <label class="filebtn">💬 Sous-titres<input type="file" accept=".srt,.vtt,text/vtt" class="p-sfile" data-day="${d.day}" hidden></label>
+        <button class="mini p-vdel" data-day="${d.day}">🗑</button> <span class="p-vstat" data-day="${d.day}">…</span></div></div>`).join("")}
+      <button class="btn" id="p-vsave">💾 Enregistrer les liens</button> <span id="p-vres"></span>
+      <p class="hint">Les liens sont enregistrés dans la base ; les fichiers restent dans le téléphone (pas assez de place dans la base, et inutile en avion). Pour obtenir le fichier et les sous-titres, téléchargez-les avec l'outil de votre choix (par exemple LibreTube, puis exportez le fichier).</p></div>
     <div class="card"><h3>Voix et micro</h3>
       <label>Accent <select id="p-accent"><option value="en-GB">Britannique (en-GB)</option><option value="en-US">Américain (en-US)</option></select></label>
       <p>Reconnaissance vocale : ${S.canRecognize ? "✅ disponible" : "❌ indisponible sur ce navigateur (utilisez Chrome sur Android). Le parent jugera avec 👍/🔁."}</p>
@@ -512,6 +577,25 @@ function parentScreen() {
     document.getElementById("p-base").textContent = Math.round(b * 100) + " %";
     box.innerHTML = `<p>✅ Calibrage terminé (${res.filter(Boolean).length}/8 mots entendus). Marge retenue : ${Math.round(b * 100)} %.</p>`;
   };
+  const vstat = async day => {
+    const el = document.querySelector(`.p-vstat[data-day="${day}"]`); const m = await FX.getMedia(day);
+    el.textContent = m && m.video ? `📦 hors ligne : ${Math.round(m.video.size / 1e6)} Mo${m.subs ? " + sous-titres" : " (sans sous-titres)"}` : "—";
+  };
+  DAYS.forEach(d => vstat(d.day));
+  document.querySelectorAll(".p-vfile").forEach(inp => inp.onchange = async () => {
+    const day = +inp.dataset.day, f = inp.files[0]; if (!f) return;
+    const m = (await FX.getMedia(day)) || {};
+    document.querySelector(`.p-vstat[data-day="${day}"]`).textContent = "⏳ import…";
+    try { await FX.saveMedia(day, { ...m, video: f, name: f.name }); } catch (e) { alertBox("Import impossible (espace insuffisant ?)"); }
+    vstat(day);
+  });
+  document.querySelectorAll(".p-sfile").forEach(inp => inp.onchange = async () => {
+    const day = +inp.dataset.day, f = inp.files[0]; if (!f) return;
+    const m = (await FX.getMedia(day)) || {};
+    await FX.saveMedia(day, { ...m, subs: FX.srtToVtt(await f.text()) }); vstat(day);
+  });
+  document.querySelectorAll(".p-vdel").forEach(b => b.onclick = async () => { await FX.deleteMedia(+b.dataset.day); vstat(+b.dataset.day); });
+  function alertBox(t) { FX.flash("ERREUR", "bad"); document.getElementById("p-vres").textContent = t; }
   document.getElementById("p-vsave").onclick = async () => {
     const res = document.getElementById("p-vres"); let bad = 0, ok = true;
     for (const inp of document.querySelectorAll(".p-vid")) {
@@ -537,7 +621,7 @@ function parentScreen() {
 function route() {
   S.stopSpeaking(); clearInterval(timerInt);
   const parts = location.hash.replace(/^#\/?/, "").split("/").filter(Boolean);
-  if (parts[0] === "day" && +parts[1] >= 1 && +parts[1] <= 8) return parts[2] ? actScreen(+parts[1], parts[2]) : dayScreen(+parts[1]);
+  if (parts[0] === "day" && +parts[1] >= 1 && +parts[1] <= 8) return parts[2] === "video" ? videoScreen(+parts[1]) : parts[2] ? actScreen(+parts[1], parts[2]) : dayScreen(+parts[1]);
   if (parts[0] === "parent") return parentScreen();
   if (parts[0] === "names") return namesScreen();
   homeScreen();

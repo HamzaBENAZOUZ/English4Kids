@@ -22,7 +22,11 @@ La vérification de prononciation utilise la reconnaissance vocale de Chrome : i
 
 ## Vidéos et mode avion
 
-Le round Écoute affiche une vidéo YouTube par jour (sous-titres anglais forcés). Les liens se collent dans l'espace parent et sont stockés dans `e4k_videos`. Le bouton « 📥 LibreTube » ouvre la vidéo dans l'app [LibreTube](https://f-droid.org/packages/com.github.libretube/) (si installée), qui permet de la télécharger avec ses sous-titres pour la regarder hors connexion. Le reste de l'app fonctionne hors ligne une fois ouverte une première fois ; la vérification par Chrome a besoin d'Internet, le mode expert non (modèle en cache).
+Le round Écoute ouvre un **lecteur vidéo intégré** sur son propre écran (`#/day/N/video`) :
+- lien YouTube (collé dans l'espace parent, stocké dans `e4k_videos`) : lecture en ligne, sous-titres anglais forcés ;
+- **fichier importé** (vidéo + sous-titres `.srt`/`.vtt`, gardés dans le téléphone via IndexedDB) : lecture **hors connexion**, sous-titres activables, vitesse x1/x0.75/x0.5, retour 5 s, liste des répliques cliquable avec la réplique en cours surlignée, et « Say this line » pour répéter une réplique avec vérification de prononciation.
+
+LibreTube est une app Android native : elle ne peut pas être intégrée dans une app web. Elle peut servir à récupérer le fichier et les sous-titres avant import.
 
 ## Supabase
 
