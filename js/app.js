@@ -12,6 +12,19 @@ const dayOf = n => DAYS[n - 1];
 function customNames() { try { return JSON.parse(localStorage.getItem("e4k_names")) || {}; } catch { return {}; } }
 function fighterName() { return customNames().fighter || DB.playerName(); }
 function bossName(d) { return customNames()["boss" + d.day] || d.boss.name; }
+// Photos personnalisées (chargées au démarrage) : clé "fighter" ou "boss1".."boss8"
+const PHOTOS = {};
+async function loadPhotos() {
+  for (const k of ["fighter", ...DAYS.map(d => "boss" + d.day)]) {
+    const b = await FX.getPhoto(k);
+    if (PHOTOS[k]) URL.revokeObjectURL(PHOTOS[k]);
+    if (b) PHOTOS[k] = URL.createObjectURL(b); else delete PHOTOS[k];
+  }
+}
+function avatar(key, emoji) {
+  if (PHOTOS[key]) return `<img class="avatar" src="${PHOTOS[key]}" alt="">`;
+  return esc(customNames()["emoji_" + key] || emoji);
+}
 
 // ---------- Score d'un stage ----------
 const GROUPS = [
@@ -43,7 +56,12 @@ let combo = 0;
 function hit(score) {
   const label = score >= 90 ? "PERFECT!" : score >= 70 ? "GREAT!" : score >= 50 ? "GOOD!" : "TRY AGAIN!";
   if (score >= 70) combo++; else combo = 0;
-  FX.flash(label, score >= 50 ? "good" : "bad", combo >= 2 ? `${combo} HIT COMBO!` : "");
+  if (current && combo > 0 && combo % 3 === 0) {
+    // Coup spécial du stage : tous les 3 coups réussis d'affilée
+    FX.special(current.special);
+    document.querySelector(".fighter.player")?.classList.remove("lunge"); void document.body.offsetWidth;
+    document.querySelector(".fighter.player")?.classList.add("lunge");
+  } else FX.flash(label, score >= 50 ? "good" : "bad", combo >= 2 ? `${combo} HIT COMBO!` : "");
   if (score >= 50) { FX.sfx("hit"); document.querySelector(".boss-sprite")?.classList.remove("hurt"); void document.body.offsetWidth; document.querySelector(".boss-sprite")?.classList.add("hurt"); }
   else FX.sfx("miss");
   updateHud();
@@ -293,14 +311,14 @@ function homeScreen() {
       ${DAYS.map(d => {
         const sc = stageScore(d), ko = sc >= KO_AT;
         return `<a class="stage st${d.day} ${ko ? "ko" : ""}" href="#/day/${d.day}">
-          <span class="boss-mini">${d.boss.emoji}</span>
+          <span class="boss-mini">${avatar("boss" + d.day, d.boss.emoji)}</span>
           <span class="stage-n">STAGE ${d.day}</span>
           <span class="stage-t">${esc(d.title)}</span>
           <span class="stage-s">${ko ? "K.O. ✔" : sc ? sc + "%" : "NEW"}</span>
         </a>`;
       }).join("")}
     </div>
-    <div class="foot"><a href="#/names">✏️ Names</a> · <a href="#/parent">👨‍👦 Parents</a></div>
+    <div class="foot"><a href="#/names">✏️ Fighters</a> · <a href="#/parent">👨‍👦 Parents</a></div>
   </div>`;
 }
 
@@ -309,11 +327,11 @@ function dayScreen(n) {
   $app.innerHTML = `<div class="screen stage-bg st${n}">
     ${hud(d)}
     <div class="arena">
-      <div class="fighter player">🥋</div>
+      <div class="fighter player">${avatar("fighter", "🥋")}</div>
       <div class="vs">VS</div>
-      <div class="fighter boss-sprite">${d.boss.emoji}</div>
+      <div class="fighter boss-sprite">${avatar("boss" + d.day, d.boss.emoji)}</div>
     </div>
-    <div class="card intro"><b>${esc(bossName(d))}</b>: ${esc(d.boss.intro)} <div class="fr help">${esc(d.boss.introFr)} · Thème : ${esc(d.titleFr)}</div></div>
+    <div class="card intro"><b>${esc(bossName(d))}</b>: ${esc(d.boss.intro)}<br>⚡ Special move: <b>${esc(d.special)}</b> <span class="hint">(3 hits in a row)</span> <div class="fr help">${esc(d.boss.introFr)} · Thème : ${esc(d.titleFr)}</div></div>
     ${helpBtn()}
     <div class="rounds">
       ${PLAN.map((p, i) => `<a class="round" href="#/day/${n}/${p.id}">
@@ -402,7 +420,7 @@ function actScreen(n, id) {
   } else if (id === "wrapup") {
     const sc = stageScore(d), ko = sc >= KO_AT;
     body = `<div class="card center result ${ko ? "win" : ""}">
-        <div class="big">${ko ? "K.O.!" : esc(d.boss.emoji)}</div>
+        <div class="big">${ko ? "K.O.!" : avatar("boss" + d.day, esc(d.boss.emoji))}</div>
         <h3>${ko ? `YOU WIN! ${esc(bossName(d))} is down!` : `${esc(bossName(d))} is still standing!`}</h3>
         <p>Stage score: <b>${sc}%</b> ${ko ? "" : `(K.O. at ${KO_AT}%)`}</p></div>
       <div class="card"><table class="scores">${GROUPS.map(g => { const v = groupScore(d, g.id); return `<tr><td>${g.label}</td><td>${starStr(S.stars(v))}</td><td>${v}%</td></tr>`; }).join("")}</table></div>
@@ -523,17 +541,35 @@ async function importScreen() {
 function namesScreen() {
   current = null;
   const c = customNames();
-  $app.innerHTML = `<div class="screen home"><h2 class="logo small">FIGHTER NAMES</h2>
-    <div class="card"><label>Your fighter 🥋<input id="n-fighter" value="${esc(c.fighter || "")}" placeholder="${esc(DB.playerName())}"></label>
-    ${DAYS.map(d => `<label>Stage ${d.day} boss ${d.boss.emoji}<input id="n-boss${d.day}" value="${esc(c["boss" + d.day] || "")}" placeholder="${esc(d.boss.name)}"></label>`).join("")}
-    <button class="btn" id="n-save">💾 SAVE</button>
-    <p class="hint">Names stay on this phone.</p></div>
+  const row = (key, label, emoji, placeholder) => `<div class="name-row">
+      <div class="name-pic">${avatar(key, emoji)}</div>
+      <div class="name-fields"><label>${label}<input id="n-${key}" value="${esc(c[key] || "")}" placeholder="${esc(placeholder)}"></label>
+        <div class="emoji-pick">${["🥋","🦸","🐯","🦁","🐉","🤖","👻","🐍","🦖","🦊","🐼","🦅","⚡","🔥","🥷","👑"].map(e => `<button class="mini n-emoji ${(c["emoji_" + key] || emoji) === e ? "sel" : ""}" data-key="${key}" data-e="${e}">${e}</button>`).join("")}
+          <input class="n-emoji-free" data-key="${key}" maxlength="4" placeholder="✏️" value="" title="Any emoji"></div>
+        <label class="filebtn">📷 Photo<input type="file" accept="image/*" class="n-photo" data-key="${key}" hidden></label>
+        ${PHOTOS[key] ? `<button class="mini n-del" data-key="${key}">🗑 Photo</button>` : ""}</div></div>`;
+  $app.innerHTML = `<div class="screen home"><h2 class="logo small">FIGHTERS</h2>
+    <div class="card">${row("fighter", "Your fighter", "🥋", DB.playerName())}
+    ${DAYS.map(d => row("boss" + d.day, `Stage ${d.day} boss`, d.boss.emoji, d.boss.name)).join("")}
+    <button class="btn" id="n-save">💾 SAVE NAMES</button>
+    <p class="hint">Photos and names stay on this phone.</p></div>
     <div class="foot"><a href="#/">◀ Stage select</a></div></div>`;
-  document.getElementById("n-save").onclick = () => {
-    const o = { fighter: document.getElementById("n-fighter").value.trim().slice(0, 24) };
+  const saveNames = () => {
+    const o = { ...customNames(), fighter: document.getElementById("n-fighter").value.trim().slice(0, 24) };
     DAYS.forEach(d => o["boss" + d.day] = document.getElementById("n-boss" + d.day).value.trim().slice(0, 24));
-    localStorage.setItem("e4k_names", JSON.stringify(o)); FX.flash("SAVED!", "good"); location.hash = "#/";
+    localStorage.setItem("e4k_names", JSON.stringify(o));
   };
+  document.querySelectorAll(".n-photo").forEach(inp => inp.onchange = async () => {
+    const f = inp.files[0]; if (!f) return;
+    saveNames();
+    try { await FX.savePhoto(inp.dataset.key, await FX.squarePhoto(f)); } catch (e) { FX.flash("ERROR", "bad"); return; }
+    await loadPhotos(); FX.flash("PHOTO!", "good"); namesScreen();
+  });
+  const setEmoji = (key, e) => { saveNames(); const o = customNames(); o["emoji_" + key] = e; localStorage.setItem("e4k_names", JSON.stringify(o)); namesScreen(); };
+  document.querySelectorAll(".n-emoji").forEach(b => b.onclick = () => setEmoji(b.dataset.key, b.dataset.e));
+  document.querySelectorAll(".n-emoji-free").forEach(inp => inp.onchange = () => { const v = inp.value.trim(); if (v) setEmoji(inp.dataset.key, Array.from(v).slice(0, 2).join("")); });
+  document.querySelectorAll(".n-del").forEach(b => b.onclick = async () => { saveNames(); await FX.deletePhoto(b.dataset.key); await loadPhotos(); namesScreen(); });
+  document.getElementById("n-save").onclick = () => { saveNames(); FX.flash("SAVED!", "good"); location.hash = "#/"; };
 }
 
 function parentScreen() {
@@ -669,6 +705,7 @@ window.addEventListener("hashchange", route);
   DB.captureKeyFromUrl();
   personalize(DB.friends());
   route();
+  loadPhotos().then(() => { if (Object.keys(PHOTOS).length) route(); }).catch(() => {});
   if (PH.enabled()) PH.load();
   if (DB.playerKey()) {
     await DB.loadPlayer(); personalize(DB.friends()); await DB.loadVideos(); await DB.flush(); await DB.syncDown();

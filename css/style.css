@@ -184,3 +184,23 @@ label { display: block; color: var(--muted); }
   .video-screen .cues { max-height: 60vh; }
   .video-screen .foot { clear: both; }
 }
+img.avatar { width: 1.15em; height: 1.15em; object-fit: cover; border-radius: 14%; border: 3px solid #fff; box-shadow: 3px 3px 0 #000; vertical-align: middle; }
+.boss-mini img.avatar { width: 64px; height: 64px; }
+.name-row { display: flex; gap: 12px; align-items: center; padding: 8px 0; border-bottom: 1px solid #fff2; }
+.name-pic { font-size: 56px; width: 76px; text-align: center; }
+.name-pic img.avatar { width: 64px; height: 64px; }
+.name-fields { flex: 1; }
+.name-fields input { margin-bottom: 6px; }
+.emoji-pick { display: flex; flex-wrap: wrap; gap: 4px; margin: 4px 0 8px; }
+.emoji-pick .mini { font-size: 20px; padding: 2px 5px; }
+.emoji-pick .mini.sel { background: var(--line); }
+.n-emoji-free { width: 52px !important; padding: 4px !important; margin: 0 !important; font-size: 18px !important; }
+.special-move { position: fixed; inset: 0; z-index: 55; pointer-events: none; display: flex; flex-direction: column; align-items: center; justify-content: center;
+  background: radial-gradient(circle, #ffcc0066 0%, #ff2d5544 40%, transparent 70%); animation: smbg 1.5s forwards; }
+.sm-tag { font-family: var(--font-title); color: #fff; font-size: 20px; letter-spacing: 4px; -webkit-text-stroke: 1px #000; }
+.sm-name { font-family: var(--font-title); font-size: clamp(34px, 10vw, 80px); color: var(--line); -webkit-text-stroke: 2px #000; filter: drop-shadow(5px 5px 0 var(--hot)); text-align: center; animation: slam .35s both; transform: skew(-8deg); }
+@keyframes smbg { 0% { opacity: 0; } 10% { opacity: 1; } 80% { opacity: 1; } 100% { opacity: 0; } }
+body.shake { animation: shake .4s; }
+@keyframes shake { 20% { transform: translate(-6px, 3px); } 40% { transform: translate(6px, -3px); } 60% { transform: translate(-4px, 2px); } 80% { transform: translate(3px, -1px); } }
+.fighter.player.lunge { animation: lunge .5s; }
+@keyframes lunge { 50% { translate: 120px 0; scale: 1.3; } }
