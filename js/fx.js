@@ -88,3 +88,30 @@ export async function clearInbox() { const db = await idb(); return new Promise(
 async function getMediaKey(k) {
   try { const db = await idb(); return await new Promise(res => { const r = db.transaction("media").objectStore("media").get(k); r.onsuccess = () => res(r.result || null); r.onerror = () => res(null); }); } catch { return null; }
 }
+
+// ---- Photos des combattants (restent dans le téléphone) : clé "fighter" ou "boss1".."boss8"
+export async function savePhoto(key, blob) { return saveMediaKey("photo:" + key, blob); }
+export async function deletePhoto(key) { const db = await idb(); return new Promise(res => { const t = db.transaction("media", "readwrite"); t.objectStore("media").delete("photo:" + key); t.oncomplete = res; }); }
+export async function getPhoto(key) { return getMediaKey("photo:" + key); }
+async function saveMediaKey(k, v) {
+  const db = await idb();
+  return new Promise((res, rej) => { const t = db.transaction("media", "readwrite"); t.objectStore("media").put(v, k); t.oncomplete = res; t.onerror = () => rej(t.error); });
+}
+// Recadre au centre en carré et réduit à 320 px (JPEG) pour rester léger.
+export async function squarePhoto(file, size = 320) {
+  const bmp = await createImageBitmap(file);
+  const side = Math.min(bmp.width, bmp.height);
+  const c = document.createElement("canvas"); c.width = c.height = size;
+  c.getContext("2d").drawImage(bmp, (bmp.width - side) / 2, (bmp.height - side) / 2, side, side, 0, 0, size, size);
+  return new Promise(res => c.toBlob(res, "image/jpeg", 0.85));
+}
+
+export function special(name) {
+  const d = document.createElement("div");
+  d.className = "special-move";
+  d.innerHTML = `<span class="sm-tag">SPECIAL MOVE</span><span class="sm-name">${name}</span>`;
+  document.body.appendChild(d);
+  document.body.classList.remove("shake"); void document.body.offsetWidth; document.body.classList.add("shake");
+  [0, 0.08, 0.16].forEach((t, i) => tone(300 + i * 200, 0.25, "sawtooth", 0.07, t, 1400));
+  setTimeout(() => d.remove(), 1500);
+}
