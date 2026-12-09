@@ -11,7 +11,15 @@ if (canSpeak) { loadVoices(); speechSynthesis.onvoiceschanged = loadVoices; }
 export function getAccent() { return localStorage.getItem("e4k_accent") || "en-GB"; }
 export function setAccent(a) { localStorage.setItem("e4k_accent", a); }
 
+// Réglages choisis dans la page Voice : voix (nom exact) et vitesse de base (0.9 = vitesse prévue).
+export function getVoiceName() { return localStorage.getItem("e4k_voice") || ""; }
+export function setVoiceName(n) { localStorage.setItem("e4k_voice", n); }
+export function getRate() { return parseFloat(localStorage.getItem("e4k_rate") || "0.9"); }
+export function setRate(r) { localStorage.setItem("e4k_rate", String(r)); }
+export function listVoices() { if (canSpeak) voices = speechSynthesis.getVoices(); return voices; }
 function pickVoice(lang) {
+  const chosen = getVoiceName() && voices.find(v => v.name === getVoiceName());
+  if (chosen) return chosen;
   const exact = voices.filter(v => v.lang.replace("_", "-") === lang);
   const google = exact.find(v => /google/i.test(v.name));
   return google || exact[0] || voices.find(v => v.lang.startsWith("en")) || null;
@@ -23,10 +31,11 @@ export function speak(text, rate = 0.9) {
     speechSynthesis.cancel();
     const u = new SpeechSynthesisUtterance(text);
     const lang = getAccent();
-    u.lang = lang;
     const v = pickVoice(lang);
+    u.lang = v ? v.lang : lang;
     if (v) u.voice = v;
-    u.rate = rate;
+    // Les vitesses du code sont prévues pour 0.9 : on les met à l'échelle du réglage choisi.
+    u.rate = Math.max(0.3, Math.min(2, rate * getRate() / 0.9));
     u.onend = u.onerror = () => resolve();
     speechSynthesis.speak(u);
   });

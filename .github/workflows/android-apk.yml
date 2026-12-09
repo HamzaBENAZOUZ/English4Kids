@@ -56,6 +56,13 @@ jobs:
             keytool -genkeypair -v -keystore android.keystore -alias wordfighter -keyalg RSA -keysize 2048 -validity 10000 \
               -storepass wordfighter -keypass wordfighter -dname "CN=Word Fighter"
           fi
+      - name: Print signing fingerprint (for assetlinks.json)
+        working-directory: android
+        run: |
+          FP=$(keytool -list -v -keystore android.keystore -alias wordfighter -storepass "${{ secrets.TWA_KEYSTORE_PASSWORD || 'wordfighter' }}" | grep -m1 "SHA256:" | sed 's/.*SHA256: //')
+          echo "SHA256 fingerprint: $FP"
+          printf '[{"relation":["delegate_permission/common.handle_all_urls"],"target":{"namespace":"android_app","package_name":"io.github.hamzabenazouz.englishfighter","sha256_cert_fingerprints":["%s"]}}]\n' "$FP" > ../assetlinks.json
+          cat ../assetlinks.json
       - name: Generate Android project
         working-directory: android
         run: bubblewrap update --skipVersionUpgrade --manifest=./twa-manifest.json
@@ -81,4 +88,6 @@ jobs:
           prerelease: false
           make_latest: true
           body: "APK Android d'English Fighter (Trusted Web Activity). Ouvrir ce lien sur le téléphone, télécharger english-fighter.apk et l'installer."
-          files: english-fighter.apk
+          files: |
+            english-fighter.apk
+            assetlinks.json
