@@ -17,7 +17,7 @@ jobs:
           java-version: 17
       - uses: android-actions/setup-android@v3
         with:
-          packages: 'platform-tools'
+          packages: 'platform-tools build-tools;34.0.0 build-tools;35.0.0 platforms;android-34 platforms;android-35'
       - uses: actions/setup-node@v4
         with:
           node-version: 20
@@ -27,6 +27,10 @@ jobs:
         run: |
           mkdir -p ~/.bubblewrap
           echo "{\"jdkPath\":\"$JAVA_HOME\",\"androidSdkPath\":\"$ANDROID_HOME\"}" > ~/.bubblewrap/config.json
+          # Bubblewrap expects the legacy "tools" folder
+          CT=$(ls -d $ANDROID_HOME/cmdline-tools/latest 2>/dev/null || ls -d $ANDROID_HOME/cmdline-tools/*/ | sort -V | tail -1)
+          [ -e "$ANDROID_HOME/tools" ] || sudo ln -sfn "$CT" "$ANDROID_HOME/tools"
+          ls -la $ANDROID_HOME
           yes | sdkmanager --licenses > /dev/null || true
       - name: Create signing key
         working-directory: android
