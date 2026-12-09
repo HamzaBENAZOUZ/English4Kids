@@ -1,0 +1,59 @@
+// Effets d'arcade : textes qui flashent, sons synthétisés (aucun fichier audio), annonces de round, enregistrements.
+let ctx = null;
+function ac() { if (!ctx) ctx = new (window.AudioContext || window.webkitAudioContext)(); return ctx; }
+function tone(freq, dur, type = "square", vol = 0.08, when = 0, slide = 0) {
+  try {
+    const a = ac(), o = a.createOscillator(), g = a.createGain();
+    o.type = type; o.frequency.setValueAtTime(freq, a.currentTime + when);
+    if (slide) o.frequency.exponentialRampToValueAtTime(slide, a.currentTime + when + dur);
+    g.gain.setValueAtTime(vol, a.currentTime + when);
+    g.gain.exponentialRampToValueAtTime(0.001, a.currentTime + when + dur);
+    o.connect(g).connect(a.destination); o.start(a.currentTime + when); o.stop(a.currentTime + when + dur);
+  } catch (e) {}
+}
+export function sfx(kind) {
+  if (localStorage.getItem("e4k_mute") === "1") return;
+  if (kind === "hit") { tone(220, 0.08, "square", 0.1, 0, 80); tone(660, 0.12, "square", 0.06, 0.05, 990); }
+  else if (kind === "miss") tone(160, 0.25, "sawtooth", 0.06, 0, 70);
+  else if (kind === "ready") tone(880, 0.06, "sine", 0.06);
+  else if (kind === "bell") [0, 0.25, 0.5].forEach(t => tone(1200, 0.2, "triangle", 0.08, t));
+  else if (kind === "win") [523, 659, 784, 1047].forEach((f, i) => tone(f, 0.18, "square", 0.07, i * 0.13));
+  else if (kind === "round") { tone(330, 0.15, "square", 0.07); tone(494, 0.3, "square", 0.07, 0.18); }
+}
+
+export function flash(text, mood = "good", sub = "") {
+  const d = document.createElement("div");
+  d.className = "flash " + mood;
+  d.innerHTML = `<span>${text}</span>${sub ? `<small>${sub}</small>` : ""}`;
+  document.body.appendChild(d);
+  setTimeout(() => d.remove(), 1100);
+}
+
+export function roundIntro(a, b) {
+  const d = document.createElement("div");
+  d.className = "round-intro";
+  d.innerHTML = `<span class="ri-a">${a}</span><span class="ri-b">${b}</span>`;
+  document.body.appendChild(d);
+  sfx("round");
+  d.onclick = () => d.remove();
+  setTimeout(() => d.remove(), 1600);
+}
+
+// ---- Enregistrements audio dans IndexedDB (restent sur le téléphone)
+function idb() {
+  return new Promise((res, rej) => {
+    const r = indexedDB.open("e4k", 1);
+    r.onupgradeneeded = () => r.result.createObjectStore("rec");
+    r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error);
+  });
+}
+export async function saveRecording(day, blob) {
+  const db = await idb();
+  return new Promise(res => { const t = db.transaction("rec", "readwrite"); t.objectStore("rec").put(blob, "day" + day); t.oncomplete = res; });
+}
+export async function getRecording(day) {
+  try {
+    const db = await idb();
+    return await new Promise(res => { const r = db.transaction("rec").objectStore("rec").get("day" + day); r.onsuccess = () => res(r.result); r.onerror = () => res(null); });
+  } catch { return null; }
+}
