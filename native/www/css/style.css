@@ -3,7 +3,8 @@
   --txt: #fff; --muted: #c9c2e0; --font-title: "Bungee", Impact, sans-serif; --font: "Nunito", system-ui, sans-serif;
 }
 * { box-sizing: border-box; }
-html, body { margin: 0; background: var(--bg); color: var(--txt); font-family: var(--font); font-weight: 600; font-size: 17px; }
+html { font-size: clamp(17px, 2.9vw, 22px); }
+body { margin: 0; background: var(--bg); color: var(--txt); font-family: var(--font); font-weight: 600; font-size: 1rem; }
 a { color: var(--cool); }
 button { font-family: inherit; font-weight: 800; cursor: pointer; }
 .screen { min-height: 100vh; padding: 12px 12px 90px; max-width: 760px; margin: 0 auto; }
@@ -161,7 +162,7 @@ label { display: block; color: var(--muted); }
 .filebtn { background: #fff; color: #1a0f33; border: 2px solid #000; border-radius: 4px; padding: 6px 10px; font-weight: 800; cursor: pointer; display: inline-block; }
 
 /* ---------- Tablettes ---------- */
-@media (min-width: 700px) {
+@media (min-width: 700px) and (min-height: 560px) and (min-aspect-ratio: 11/20) {
   html, body { font-size: 19px; }
   .screen { max-width: 1180px; padding: 16px 24px 90px; }
   .home .stages { max-width: 980px; margin: 0 auto; gap: 16px; }
@@ -216,3 +217,14 @@ body.shake { animation: shake .4s; }
 .rates .mini { font-size: 16px; padding: 6px 8px; }
 .rates .mini.sel { background: var(--line); color: #000; }
 label.inline { display: flex; gap: 8px; align-items: center; }
+
+/* Écran de connexion */
+.login { display:flex; flex-direction:column; align-items:center; gap:12px; padding-top:6vh; }
+.login-card { width:100%; max-width:420px; }
+.login-card h2 { text-align:center; margin:0 0 10px; }
+.login-card form { display:flex; flex-direction:column; gap:10px; }
+.login-card .btn.big { width:100%; font-size:1.2rem; }
+.login-card .warn { min-height:1.2em; margin:0; }
+.logo.has-img { transform:none; background:none; filter:none; -webkit-text-stroke:0; }
+.logo.has-img img { display:block; max-width:min(90vw, 520px); max-height:30vh; margin:0 auto; object-fit:contain; }
+.home-title { text-align:center; font-family:var(--font-title); font-size:clamp(20px, 6vw, 36px); margin:0 0 6px; }

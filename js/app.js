@@ -264,7 +264,7 @@ export function youtubeId(url) {
 }
 function libreTubePkg() { return localStorage.getItem("e4k_lt_pkg") || "com.github.libretube.debug"; }
 const NATIVE = !!(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform());
-const EF = NATIVE ? window.Capacitor.registerPlugin("EnglishFighter") : null;
+const EF = NATIVE ? ((window.Capacitor.Plugins && window.Capacitor.Plugins.EnglishFighter) || (window.Capacitor.registerPlugin && window.Capacitor.registerPlugin("EnglishFighter")) || null) : null;
 // Dans l'app native : bouton LibreTube via le pont natif, et fichiers partagés reçus d'Android.
 document.addEventListener("click", e => {
   const a = e.target.closest && e.target.closest("[data-lt]");

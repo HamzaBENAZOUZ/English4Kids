@@ -3,8 +3,9 @@
 // Dans l'app Android native (Capacitor), on utilise la voix et la reconnaissance vocale d'Android.
 const CAP = window.Capacitor;
 export const isNative = !!(CAP && CAP.isNativePlatform && CAP.isNativePlatform());
-const NTTS = isNative ? CAP.registerPlugin("TextToSpeech") : null;
-const NSR = isNative ? CAP.registerPlugin("SpeechRecognition") : null;
+const plug = n => (CAP.Plugins && CAP.Plugins[n]) || (CAP.registerPlugin ? CAP.registerPlugin(n) : null);
+const NTTS = isNative ? plug("TextToSpeech") : null;
+const NSR = isNative ? plug("SpeechRecognition") : null;
 const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
 export const canRecognize = isNative || !!SR;
 export const canSpeak = isNative || "speechSynthesis" in window;

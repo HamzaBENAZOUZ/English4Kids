@@ -6,7 +6,7 @@ import * as FX from "./fx.js";
 
 const $app = document.getElementById("app");
 // Version de l'app web : à changer en même temps que version.json à chaque mise en ligne.
-const WEB_VERSION = "2026.12.09-2";
+const WEB_VERSION = "2026.12.09-7";
 const APK_RELEASE_API = "https://api.github.com/repos/HamzaBENAZOUZ/English4Kids/releases/tags/apk-latest";
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const dayOf = n => DAYS[n - 1];
@@ -18,11 +18,55 @@ function bossName(d) { return customNames()["boss" + d.day] || d.boss.name; }
 // Photos personnalisées (chargées au démarrage) : clé "fighter" ou "boss1".."boss8"
 const PHOTOS = {};
 async function loadPhotos() {
-  for (const k of ["fighter", ...DAYS.map(d => "boss" + d.day)]) {
+  for (const k of ["logo", "fighter", ...DAYS.map(d => "boss" + d.day)]) {
     const b = await FX.getPhoto(k);
     if (PHOTOS[k]) URL.revokeObjectURL(PHOTOS[k]);
     if (b) PHOTOS[k] = URL.createObjectURL(b); else delete PHOTOS[k];
   }
+}
+const SLOTS = () => ["fighter", ...DAYS.map(d => "boss" + d.day)];
+const blobToDataUrl = b => new Promise(r => { const fr = new FileReader(); fr.onload = () => r(fr.result); fr.readAsDataURL(b); });
+async function pushFighter(slot, photoAction) {
+  const c = customNames();
+  if (photoAction === "set") { const b = await FX.getPhoto(slot); return DB.setFighter(slot, c[slot], c["emoji_" + slot], b ? await blobToDataUrl(b) : null, true); }
+  if (photoAction === "delete") return DB.setFighter(slot, c[slot], c["emoji_" + slot], null, true);
+  return DB.setFighter(slot, c[slot], c["emoji_" + slot]);
+}
+// Synchronise avec la base : envoie d'abord ce qui n'existe que sur cet appareil, puis récupère la version de la base.
+async function syncFighters() {
+  if (!DB.playerKey()) return;
+  if (!localStorage.getItem("e4k_fighters_synced")) {
+    for (const slot of SLOTS()) {
+      const c = customNames();
+      if (c[slot] || c["emoji_" + slot] || PHOTOS[slot]) await pushFighter(slot, PHOTOS[slot] ? "set" : null);
+    }
+  }
+  const rows = await DB.getFighters(); if (!rows) return;
+  localStorage.setItem("e4k_fighters_synced", "1");
+  const c = customNames();
+  for (const r of rows) {
+    if (r.name) c[r.slot] = r.name; else delete c[r.slot];
+    if (r.emoji) c["emoji_" + r.slot] = r.emoji; else delete c["emoji_" + r.slot];
+    if (r.photo) { const b = await (await fetch(r.photo)).blob(); await FX.savePhoto(r.slot, b); }
+    else await FX.deletePhoto(r.slot);
+  }
+  localStorage.setItem("e4k_names", JSON.stringify(c));
+  await loadPhotos();
+}
+// Titre et logo de l'accueil, modifiables dans Parents → Accueil
+const homeTitle = () => localStorage.getItem("e4k_title") || "";
+function logoHtml(id) {
+  const t = homeTitle();
+  if (PHOTOS.logo) return `<h1 class="logo has-img"${id ? ` id="${id}" title="Check for updates"` : ""}><img src="${PHOTOS.logo}" alt="${esc(t || "English Fighter")}"></h1>${t ? `<p class="home-title">${esc(t)}</p>` : ""}`;
+  const words = (t || "ENGLISH FIGHTER").toUpperCase().split(/\s+/);
+  const half = Math.ceil(words.length / 2);
+  return `<h1 class="logo"${id ? ` id="${id}" title="Check for updates"` : ""}>${esc(words.slice(0, half).join(" "))}${words.length > 1 ? "<br>" + esc(words.slice(half).join(" ")) : ""}</h1>`;
+}
+async function syncSettings() {
+  const r = await DB.getSettings(); if (!r) return;
+  if (r.title) localStorage.setItem("e4k_title", r.title); else localStorage.removeItem("e4k_title");
+  if (r.logo) await FX.savePhoto("logo", await (await fetch(r.logo)).blob()); else await FX.deletePhoto("logo");
+  await loadPhotos();
 }
 function avatar(key, emoji) {
   if (PHOTOS[key]) return `<img class="avatar" src="${PHOTOS[key]}" alt="">`;
@@ -219,6 +263,34 @@ export function youtubeId(url) {
   return m ? m[1] : null;
 }
 function libreTubePkg() { return localStorage.getItem("e4k_lt_pkg") || "com.github.libretube.debug"; }
+const NATIVE = !!(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform());
+const EF = NATIVE ? ((window.Capacitor.Plugins && window.Capacitor.Plugins.EnglishFighter) || (window.Capacitor.registerPlugin && window.Capacitor.registerPlugin("EnglishFighter")) || null) : null;
+// Dans l'app native : bouton LibreTube via le pont natif, et fichiers partagés reçus d'Android.
+document.addEventListener("click", e => {
+  const a = e.target.closest && e.target.closest("[data-lt]");
+  if (a && EF) { e.preventDefault(); EF.openLibreTube({ videoId: a.dataset.lt, pkg: libreTubePkg() }).catch(() => {}); }
+  const x = e.target.closest && e.target.closest("a[target=_blank]");
+  if (x && EF && !a) { e.preventDefault(); EF.openUrl({ url: x.href }).catch(() => {}); }
+});
+async function pullSharedFiles() {
+  if (!EF) return;
+  try {
+    const r = await EF.getShared();
+    if (!r.files || !r.files.length) return;
+    const files = [];
+    for (const f of r.files) {
+      const blob = await (await fetch(window.Capacitor.convertFileSrc(f.path))).blob();
+      const ext = (f.name.split(".").pop() || "").toLowerCase();
+      const type = /^(mp4|m4v|webm|mkv|3gp)$/.test(ext) ? "video/" + (ext === "m4v" ? "mp4" : ext) : /^(m4a|mp3|opus|ogg)$/.test(ext) ? "audio/" + ext : /txt|vtt|srt/.test(ext) ? "text/plain" : blob.type;
+      files.push(new File([blob], f.name, { type }));
+    }
+    await FX.putInbox(files);
+    await EF.clearShared();
+    location.hash = "#/import";
+    if (location.hash === "#/import") importScreen();
+  } catch (e) { console.log("share import failed", e); }
+}
+if (EF) EF.addListener("shared", pullSharedFiles);
 function libreTubeIntent(id) {
   return `intent://www.youtube.com/watch?v=${id}#Intent;scheme=https;package=${libreTubePkg()};S.browser_fallback_url=${encodeURIComponent("https://github.com/HamzaBENAZOUZ/LibreTube/actions")};end`;
 }
@@ -227,7 +299,7 @@ function videoCard(day) {
   return `<div class="card center video"><h3>🎬 VIDEO · English subtitles</h3>
     <p>Watch the video of the day with English subtitles.</p>
     <a class="btn big" href="#/day/${day}/video">🎬 WATCH</a> <span class="vbadge" data-day="${day}">${id ? "" : "coming soon"}</span>
-    ${id ? `<div style="margin-top:10px"><a class="btn" href="${libreTubeIntent(id)}">📥 Download (LibreTube)</a></div>` : ""}
+    ${id ? `<div style="margin-top:10px"><a class="btn" href="${libreTubeIntent(id)}" data-lt="${id}">📥 Download (LibreTube)</a></div>` : ""}
     <div class="fr help">La vidéo s'ouvre dans le lecteur de l'app, sur un écran à part. Pour l'avion : « Download (LibreTube) » ouvre la vidéo dans LibreTube → Télécharger (qualité + sous-titres English) → onglet Téléchargements → ⋮ → « Send to English Fighter » → choisir English Fighter. La vidéo arrive ici, hors connexion.</div></div>`;
 }
 
@@ -249,7 +321,7 @@ async function videoScreen(n) {
       <p class="hint">📦 Offline video ✔</p>`;
   } else if (id) {
     body = `<div class="yt"><iframe src="https://www.youtube-nocookie.com/embed/${id}?cc_load_policy=1&cc_lang_pref=en&hl=en&rel=0&modestbranding=1&playsinline=1"
-      title="Video" allow="accelerometer; encrypted-media; gyroscope; picture-in-picture; fullscreen" allowfullscreen></iframe></div>
+      title="Video" referrerpolicy="strict-origin-when-cross-origin" allow="accelerometer; encrypted-media; gyroscope; picture-in-picture; fullscreen" allowfullscreen></iframe></div>
       <p class="hint">🌐 Online video. <span class="fr help">Pour l'avion, le parent doit importer le fichier de la vidéo dans l'espace Parents.</span></p>`;
   } else {
     body = `<div class="card center"><div class="big">🎬</div><p>Your video is coming soon!</p><div class="fr help">Le parent ajoute la vidéo dans l'espace Parents.</div></div>`;
@@ -306,7 +378,7 @@ function homeScreen() {
   current = null;
   const key = DB.playerKey();
   $app.innerHTML = `<div class="screen home">
-    <h1 class="logo" id="logo" title="Check for updates">ENGLISH<br>FIGHTER</h1>
+    ${logoHtml("logo")}
     <p class="ver">v${WEB_VERSION}${localStorage.getItem("e4k_apk") ? " · APK " + localStorage.getItem("e4k_apk") : ""} · tap the logo to check for updates</p>
     <div id="update-box"></div>
     <p class="sub">ENGLISH BOOTCAMP · 8 STAGES</p>
@@ -337,6 +409,16 @@ async function checkUpdates() {
     const v = await (await fetch("version.json?t=" + Date.now(), { cache: "no-store" })).json();
     if (v.web && v.web !== WEB_VERSION) parts.push(`<p>🆕 New app version <b>${esc(v.web)}</b></p><button class="btn" id="upd-web">⬆️ UPDATE NOW</button>`);
   } catch (e) { parts.push(`<p>No internet: can't check the app version.</p>`); }
+  if (NATIVE) {
+    // App native : le contenu est dans l'APK, donc une nouvelle version = un nouvel APK.
+    try {
+      const v = await (await fetch("https://hamzabenazouz.github.io/English4Kids/version.json?t=" + Date.now(), { cache: "no-store" })).json();
+      box.innerHTML = `<div class="card center">${v.web && v.web !== WEB_VERSION
+        ? `<p>🆕 New version <b>${esc(v.web)}</b> (you have ${WEB_VERSION})</p><a class="btn" target="_blank" href="https://github.com/HamzaBENAZOUZ/English4Kids/releases/download/native-latest/english-fighter-native.apk">📥 DOWNLOAD THE NEW APP</a><div class="hint">Open the downloaded file to install it over this app. Your progress, names and photos are kept.</div>`
+        : "✅ You have the latest version!"}</div>`;
+    } catch (e) { box.innerHTML = `<div class="card center">No internet: can't check for updates.</div>`; }
+    return;
+  }
   const apk = localStorage.getItem("e4k_apk");
   try {
     const r = await (await fetch(APK_RELEASE_API, { cache: "no-store" })).json();
@@ -634,7 +716,7 @@ function namesScreen() {
     <div class="card">${row("fighter", "Your fighter", "🥋", DB.playerName())}
     ${DAYS.map(d => row("boss" + d.day, `Stage ${d.day} boss`, d.boss.emoji, d.boss.name)).join("")}
     <button class="btn" id="n-save">💾 SAVE NAMES</button>
-    <p class="hint">Photos and names stay on this phone.</p></div>
+    <p class="hint">Photos and names are saved in your account and come back on every device.</p></div>
     <div class="foot"><a href="#/">◀ Stage select</a></div></div>`;
   const saveNames = () => {
     const o = { ...customNames(), fighter: document.getElementById("n-fighter").value.trim().slice(0, 24) };
@@ -646,12 +728,17 @@ function namesScreen() {
     saveNames();
     try { await FX.savePhoto(inp.dataset.key, await FX.squarePhoto(f)); } catch (e) { FX.flash("ERROR", "bad"); return; }
     await loadPhotos(); FX.flash("PHOTO!", "good"); namesScreen();
+    pushFighter(inp.dataset.key, "set");
   });
-  const setEmoji = (key, e) => { saveNames(); const o = customNames(); o["emoji_" + key] = e; localStorage.setItem("e4k_names", JSON.stringify(o)); namesScreen(); };
+  const setEmoji = (key, e) => { saveNames(); const o = customNames(); o["emoji_" + key] = e; localStorage.setItem("e4k_names", JSON.stringify(o)); namesScreen(); pushFighter(key); };
   document.querySelectorAll(".n-emoji").forEach(b => b.onclick = () => setEmoji(b.dataset.key, b.dataset.e));
   document.querySelectorAll(".n-emoji-free").forEach(inp => inp.onchange = () => { const v = inp.value.trim(); if (v) setEmoji(inp.dataset.key, Array.from(v).slice(0, 2).join("")); });
-  document.querySelectorAll(".n-del").forEach(b => b.onclick = async () => { saveNames(); await FX.deletePhoto(b.dataset.key); await loadPhotos(); namesScreen(); });
-  document.getElementById("n-save").onclick = () => { saveNames(); FX.flash("SAVED!", "good"); location.hash = "#/"; };
+  document.querySelectorAll(".n-del").forEach(b => b.onclick = async () => { saveNames(); await FX.deletePhoto(b.dataset.key); await loadPhotos(); namesScreen(); pushFighter(b.dataset.key, "delete"); });
+  document.getElementById("n-save").onclick = async () => {
+    saveNames(); FX.flash("SAVED!", "good");
+    await Promise.all(SLOTS().map(sl => pushFighter(sl)));
+    location.hash = "#/";
+  };
 }
 
 function parentScreen() {
@@ -666,6 +753,13 @@ function parentScreen() {
       <button class="btn" id="p-savekey">Enregistrer le code</button>
       ${link ? `<p class="hint">Lien à ouvrir sur un autre appareil pour retrouver la progression : <br><code>${esc(link)}</code></p>` : ""}
       <p class="hint">Envois en attente : ${DB.pendingCount()} · <button class="mini" id="p-sync">🔄 Synchroniser</button></p></div>
+    ${key ? `<div class="card"><h3>🔐 Compte</h3>
+      <p>Identifiant : <b id="p-acct">${esc(localStorage.getItem("e4k_account") || "aucun")}</b></p>
+      <label>Identifiant<input id="p-user" autocapitalize="none" value="${esc(localStorage.getItem("e4k_account") || "")}"></label>
+      <label>Nouveau mot de passe<input id="p-pass" type="password" autocomplete="new-password" minlength="6"></label>
+      <button class="btn" id="p-setpass">💾 Enregistrer l'identifiant et le mot de passe</button> <span id="p-passres"></span>
+      <p><button class="btn" id="p-logout">🚪 Se déconnecter</button></p>
+      <p class="hint">Avec cet identifiant, tu retrouves la progression, les vidéos, les noms et les photos sur n'importe quel appareil.</p></div>` : ""}
     <div class="card"><h3>🎬 Vidéos du round « Écoute » (une par jour)</h3>
       <p class="hint">Pour chaque jour : collez le lien YouTube (lecture en ligne dans l'app, sous-titres anglais forcés) et/ou importez le fichier vidéo + ses sous-titres anglais (.srt ou .vtt) pour la lecture <b>hors connexion</b>, dans le lecteur de l'app.</p>
       ${DAYS.map(d => `<div class="vday"><b>Jour ${d.day} · ${esc(d.titleFr)}</b>
@@ -677,6 +771,13 @@ function parentScreen() {
       <label style="margin-top:10px">Application LibreTube utilisée <select id="p-lt"><option value="com.github.libretube.debug">LibreTube English Fighter (ton fork, build GitHub Actions)</option><option value="com.github.libretube">LibreTube officiel (F-Droid)</option></select></label>
       <p class="hint">Mode avion avec ton LibreTube : bouton « Download (LibreTube) » du round Écoute → Télécharger (qualité + sous-titres English) → Téléchargements → ⋮ → « Send to English Fighter » → English Fighter. Le jour est reconnu automatiquement si le lien YouTube est renseigné ci-dessus.</p>
       <p class="hint">Les liens sont enregistrés dans la base ; les fichiers restent dans le téléphone (pas assez de place dans la base, et inutile en avion). Pour obtenir le fichier et les sous-titres, téléchargez-les avec l'outil de votre choix (par exemple LibreTube, puis exportez le fichier).</p></div>
+    <div class="card"><h3>🏠 Accueil : nom et logo</h3>
+      <label>Nom affiché à l'accueil<input id="p-title" value="${esc(homeTitle())}" placeholder="ENGLISH FIGHTER"></label>
+      <div class="row">${PHOTOS.logo ? `<img src="${PHOTOS.logo}" alt="" style="max-height:70px;max-width:160px">` : ""}
+        <label class="filebtn">🖼️ Nouveau logo<input type="file" accept="image/*" id="p-logo" hidden></label>
+        ${PHOTOS.logo ? `<button class="mini" id="p-logodel">🗑 Logo d'origine</button>` : ""}</div>
+      <button class="btn" id="p-titlesave">💾 Enregistrer le nom</button> <span id="p-titleres"></span>
+      <p class="hint">Enregistrés dans la base : tu les retrouves sur tous tes appareils. L'icône sur l'écran d'accueil du téléphone reste celle de l'APK.</p></div>
     <div class="card"><h3>Voix et micro</h3><p><a class="btn" href="#/voice">🗣️ Choisir la voix et la vitesse</a></p>
       <label>Accent <select id="p-accent"><option value="en-GB">Britannique (en-GB)</option><option value="en-US">Américain (en-US)</option></select></label>
       <p>Reconnaissance vocale : ${S.canRecognize ? "✅ disponible" : "❌ indisponible sur ce navigateur (utilisez Chrome sur Android). Le parent jugera avec 👍/🔁."}</p>
@@ -760,9 +861,37 @@ function parentScreen() {
   };
   const lt = document.getElementById("p-lt"); lt.value = libreTubePkg(); lt.onchange = () => localStorage.setItem("e4k_lt_pkg", lt.value);
   const acc = document.getElementById("p-accent"); acc.value = S.getAccent(); acc.onchange = () => S.setAccent(acc.value);
+  const blobToUrl = b => new Promise(r => { const fr = new FileReader(); fr.onload = () => r(fr.result); fr.readAsDataURL(b); });
+  document.getElementById("p-titlesave").onclick = async () => {
+    const t = document.getElementById("p-title").value.trim();
+    if (t) localStorage.setItem("e4k_title", t); else localStorage.removeItem("e4k_title");
+    const ok = await DB.setSettings(t);
+    document.getElementById("p-titleres").textContent = ok ? "✅ enregistré" : "✅ enregistré sur ce téléphone (base injoignable)";
+  };
+  document.getElementById("p-logo").onchange = async ev => {
+    const f = ev.target.files[0]; if (!f) return;
+    try { await FX.savePhoto("logo", await FX.fitImage(f)); } catch (e) { FX.flash("ERROR", "bad"); return; }
+    await loadPhotos(); FX.flash("LOGO!", "good");
+    const b = await FX.getPhoto("logo");
+    DB.setSettings(document.getElementById("p-title").value.trim(), b ? await blobToUrl(b) : null, true);
+    parentScreen();
+  };
+  const ld = document.getElementById("p-logodel");
+  if (ld) ld.onclick = async () => { await FX.deletePhoto("logo"); await loadPhotos(); DB.setSettings(homeTitle(), null, true); parentScreen(); };
+  const sp = document.getElementById("p-setpass");
+  if (sp) {
+    sp.onclick = async () => {
+      const r = document.getElementById("p-passres");
+      try { const ok = await DB.setPassword(document.getElementById("p-user").value, document.getElementById("p-pass").value); r.textContent = ok ? "✅ enregistré" : "❌ code joueur inconnu"; if (ok) document.getElementById("p-acct").textContent = localStorage.getItem("e4k_account"); }
+      catch (e) { r.textContent = "❌ identifiant déjà pris ou mot de passe trop court (6 min.)"; }
+    };
+    document.getElementById("p-logout").onclick = () => { DB.logout(); location.hash = "#/login"; };
+    DB.accountName().then(u => { const el = document.getElementById("p-acct"); if (u && el) { el.textContent = u; document.getElementById("p-user").value = u; } });
+  }
   document.getElementById("p-savekey").onclick = async () => {
     if (!DB.setPlayerKey(document.getElementById("p-key").value)) return FX.flash("CODE ?", "bad");
-    await DB.loadPlayer(); await DB.syncDown(); parentScreen();
+    await DB.loadPlayer(); personalize(DB.friends()); await DB.loadVideos(); await DB.syncDown();
+    localStorage.removeItem("e4k_fighters_synced"); await syncFighters().catch(() => {}); parentScreen();
   };
   document.getElementById("p-sync").onclick = async () => { await DB.flush(); const ok = await DB.syncDown(); FX.flash(ok ? "SYNC OK" : "OFFLINE", ok ? "good" : "bad"); parentScreen(); };
   document.getElementById("p-test").onclick = async () => {
@@ -771,10 +900,48 @@ function parentScreen() {
   };
 }
 
+
+// ---------- Connexion ----------
+function loginScreen(mode = "login") {
+  current = null;
+  const su = mode === "signup";
+  $app.innerHTML = `<div class="screen login">
+    ${logoHtml()}
+    <div class="card login-card"><h2>${su ? "NEW FIGHTER" : "PLAYER LOGIN"}</h2>
+      <form id="l-form" autocomplete="on">
+        ${su ? `<label>Prénom du joueur<input id="l-name" autocomplete="given-name" required></label>` : ""}
+        <label>Identifiant<input id="l-user" autocomplete="username" autocapitalize="none" spellcheck="false" required pattern="[A-Za-z0-9._\\-]{3,30}"></label>
+        <label>Mot de passe<input id="l-pass" type="password" autocomplete="${su ? "new-password" : "current-password"}" required minlength="6"></label>
+        <button class="btn big" type="submit">${su ? "🥊 Créer le compte" : "▶ PRESS START"}</button>
+        <p id="l-err" class="warn"></p>
+      </form>
+      <p class="hint">${su ? `Déjà un compte ? <a href="#/login">Se connecter</a>` : `Pas encore de compte ? <a href="#/signup">Créer un compte</a>`}</p>
+    </div></div>`;
+  document.getElementById("l-form").onsubmit = async ev => {
+    ev.preventDefault();
+    const user = document.getElementById("l-user").value, pass = document.getElementById("l-pass").value, err = document.getElementById("l-err");
+    err.textContent = "…";
+    try {
+      const ok = su ? await DB.signup(user, pass, document.getElementById("l-name").value) : await DB.login(user, pass);
+      if (!ok) { err.textContent = "Identifiant ou mot de passe incorrect."; FX.sfx("miss"); return; }
+    } catch (e) {
+      const m = String(e.message || e);
+      err.textContent = m.includes("400") || m.includes("P0001") ? (su ? "Identifiant déjà pris ou mot de passe trop court (6 caractères minimum)." : "Trop d'essais : réessaie dans 10 minutes.") : "Pas de connexion internet.";
+      return;
+    }
+    FX.flash("READY? FIGHT!", "good");
+    await DB.loadPlayer(); personalize(DB.friends()); await DB.loadVideos(); await DB.syncDown();
+    await syncFighters().catch(() => {}); await syncSettings().catch(() => {});
+    location.hash = "#/"; route();
+  };
+}
+
 // ---------- Routeur ----------
 function route() {
   S.stopSpeaking(); clearInterval(timerInt);
   const parts = location.hash.replace(/^#\/?/, "").split("/").filter(Boolean);
+  if (parts[0] === "signup") return loginScreen("signup");
+  if (parts[0] === "login" || (!DB.playerKey() && parts[0] !== "parent")) return loginScreen();
   if (parts[0] === "day" && +parts[1] >= 1 && +parts[1] <= 8) return parts[2] === "video" ? videoScreen(+parts[1]) : parts[2] ? actScreen(+parts[1], parts[2]) : dayScreen(+parts[1]);
   if (parts[0] === "parent") return parentScreen();
   if (parts[0] === "names") return namesScreen();
@@ -783,7 +950,7 @@ function route() {
   homeScreen();
 }
 window.addEventListener("hashchange", route);
-if ("speechSynthesis" in window) speechSynthesis.addEventListener?.("voiceschanged", () => { if (location.hash.startsWith("#/voice")) voiceScreen(); });
+window.addEventListener("e4k-voices", () => { if (location.hash.startsWith("#/voice")) voiceScreen(); });
 
 (async function init() {
   const u = new URL(location.href), apkV = u.searchParams.get("apk");
@@ -793,9 +960,11 @@ if ("speechSynthesis" in window) speechSynthesis.addEventListener?.("voiceschang
   route();
   loadPhotos().then(() => { if (Object.keys(PHOTOS).length) route(); }).catch(() => {});
   if (PH.enabled()) PH.load();
+  pullSharedFiles();
   if (DB.playerKey()) {
     await DB.loadPlayer(); personalize(DB.friends()); await DB.loadVideos(); await DB.flush(); await DB.syncDown();
+    await loadPhotos().catch(() => {}); await syncFighters().catch(() => {}); await syncSettings().catch(() => {});
     route();
   }
-  if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
+  if ("serviceWorker" in navigator && !NATIVE) navigator.serviceWorker.register("sw.js").catch(() => {});
 })();
