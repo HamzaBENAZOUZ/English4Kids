@@ -127,6 +127,18 @@ public class EnglishFighterPlugin extends Plugin {
         }
     }
 
+    // Lecture dans la page : le moteur LibreTube trouve un flux MP4 lisible par <video> + sous-titres anglais (WebVTT).
+    @PluginMethod
+    public void resolveStream(PluginCall call) {
+        final String id = call.getString("videoId");
+        new Thread(() -> {
+            try {
+                org.json.JSONObject o = com.github.libretube.ef.EfInline.resolve(getContext(), id);
+                call.resolve(JSObject.fromJSONObject(o));
+            } catch (Exception e) { call.reject(String.valueOf(e.getMessage())); }
+        }).start();
+    }
+
     // Lecteur vidéo intégré (moteur LibreTube embarqué dans l'appli), sous-titres anglais activés.
     @PluginMethod
     public void openPlayer(PluginCall call) {

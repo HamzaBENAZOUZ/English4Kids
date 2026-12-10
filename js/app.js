@@ -7,7 +7,7 @@ import * as FX from "./fx.js";
 
 const $app = document.getElementById("app");
 // Version de l'app web : à changer en même temps que version.json à chaque mise en ligne.
-const WEB_VERSION = "2026.12.10-7";
+const WEB_VERSION = "2026.12.10-8";
 const APK_RELEASE_API = "https://api.github.com/repos/HamzaBENAZOUZ/English4Kids/releases/tags/apk-latest";
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const dayOf = n => DAYS[n - 1];
@@ -358,10 +358,21 @@ function videoCard(day) {
 
 async function videoScreen(n) {
   const d = dayOf(n); current = d;
-  const media = await FX.getMedia(n);
+  let media = await FX.getMedia(n);
   const id = youtubeId(DB.videos()[n]);
+  let streamErr = "";
+  // Pas de fichier hors ligne : le moteur LibreTube intégré trouve le flux, lu directement dans la page.
+  if (!(media && media.video) && id && EF) {
+    $app.innerHTML = `<div class="screen stage-bg st${n}"><div class="card center"><div class="big">🎬</div><p>Loading the video…</p><div class="fr help">Chargement de la vidéo avec le lecteur LibreTube intégré…</div></div></div>`;
+    try {
+      const r = await EF.resolveStream({ videoId: id });
+      if (r.url) media = { videoUrl: r.url, subs: r.subs || null, online: true, quality: r.quality };
+      else streamErr = "No playable stream";
+    } catch (e) { streamErr = e.message || String(e); }
+    if (location.hash !== `#/day/${n}/video`) return;
+  }
   let body;
-  if (media && media.video) {
+  if (media && (media.video || media.videoUrl)) {
     body = `<div class="player"><video id="vp" controls playsinline preload="metadata"></video></div>
       <div class="row vctl">
         <button class="btn" id="v-back5">⏪ 5 s</button>
@@ -371,10 +382,12 @@ async function videoScreen(n) {
       </div>
       <div class="heard" id="v-heard"></div>
       <div class="card"><h3>📜 SUBTITLES</h3><p class="hint">Tap a line to jump there.</p><div id="cues" class="cues">${media.subs ? "" : "<p class='hint'>No subtitle file.</p>"}</div></div>
-      <p class="hint">📦 Offline video ✔</p>`;
+      <p class="hint">${media.online ? `🌐 Built-in LibreTube player · ${esc(media.quality || "")}${media.subs ? " · English subtitles ON" : " · no English subtitles found"}` : "📦 Offline video ✔"}</p>
+      ${media.online ? `<p class="center"><button class="btn" id="v-dl">📥 DOWNLOAD for offline (video + subtitles)</button></p><div id="v-dlstate" class="hint"></div>` : ""}`;
   } else if (id) {
     body = `<div class="card center dl-card">
-        ${EF ? `<button class="btn big" id="v-play">▶ PLAY THE VIDEO</button>
+        ${streamErr ? `<p class="warn">⚠️ ${esc(streamErr)}</p>` : ""}
+        ${EF ? `<button class="btn big" id="v-play">▶ PLAY (full screen player)</button>
         <p class="hint">Built-in LibreTube player · English subtitles ON</p>` : ""}
         <button class="btn ${EF ? "" : "big"}" id="v-dl">📥 DOWNLOAD for offline (video + subtitles)</button>
         <div id="v-dlstate" class="hint"></div>
@@ -410,9 +423,9 @@ async function videoScreen(n) {
   const on = document.getElementById("v-online");
   if (on) on.onclick = () => { document.getElementById("v-yt").innerHTML = `<div class="yt"><iframe src="https://www.youtube-nocookie.com/embed/${id}?cc_load_policy=1&cc_lang_pref=en&hl=en&rel=0&modestbranding=1&playsinline=1&autoplay=1"
       title="Video" referrerpolicy="strict-origin-when-cross-origin" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen></iframe></div>`; on.remove(); };
-  if (!(media && media.video)) return;
+  if (!(media && (media.video || media.videoUrl))) return;
   const v = document.getElementById("vp");
-  const vurl = URL.createObjectURL(media.video); v.src = vurl;
+  const vurl = media.video ? URL.createObjectURL(media.video) : media.videoUrl; v.src = vurl;
   let track = null;
   if (media.subs) {
     const t = document.createElement("track");

@@ -32,7 +32,8 @@ private fun AudioStream.toPipedStream() = PipedStream(
 /** Same extraction as LibreTube's NewPipeMediaServiceRepository.getStreams, trimmed to playback needs. */
 object StreamsLoader {
     @Volatile private var ready = false
-    private fun init() {
+    fun ensureInit() = init()
+    @Synchronized private fun init() {
         if (ready) return
         NewPipeExtractorInstance.init()
         YoutubeStreamExtractor.setPoTokenProvider(PoTokenGenerator())
