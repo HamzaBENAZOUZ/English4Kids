@@ -7,7 +7,7 @@ import * as FX from "./fx.js";
 
 const $app = document.getElementById("app");
 // Version de l'app web : à changer en même temps que version.json à chaque mise en ligne.
-const WEB_VERSION = "2026.12.10-3";
+const WEB_VERSION = "2026.12.10-4";
 const APK_RELEASE_API = "https://api.github.com/repos/HamzaBENAZOUZ/English4Kids/releases/tags/apk-latest";
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const dayOf = n => DAYS[n - 1];
@@ -334,14 +334,18 @@ async function videoScreen(n) {
   } else {
     body = `<div class="card center"><div class="big">🎬</div><p>Your video is coming soon!</p><div class="fr help">Le parent ajoute la vidéo dans l'espace Parents.</div></div>`;
   }
+  const vp = PLAN.find(x => x.id === "video"), vnext = PLAN[PLAN.indexOf(vp) + 1];
+  if (!sessionStorage.getItem("e4k_vintro" + n)) { sessionStorage.setItem("e4k_vintro" + n, "1"); FX.roundIntro(`ROUND ${PLAN.indexOf(vp) + 1}`, "WATCH!"); }
   $app.innerHTML = `<div class="screen stage-bg st${n} video-screen">
-    <div class="act-head"><a href="#/day/${n}/listen" class="back">◀</a><h2>🎬 Video · Stage ${n}</h2>${helpBtn()}</div>
-    ${STORIES[n] ? `<div class="card story-mini">${STORIES[n].emoji} <b>${esc(STORIES[n].title)}</b> <span class="hint">· ${esc(STORIES[n].channel)}</span></div>` : ""}
+    ${hud(d)}
+    <div class="act-head"><a href="#/day/${n}" class="back">◀</a><h2>🎬 Story Video</h2>${timerHtml(vp.min)}${helpBtn()}</div>
+    ${STORIES[n] ? `<div class="card center">${storyIntro(n)}</div>` : ""}
     ${body}
+    ${id && !(media && media.video) ? `<p class="center"><a class="btn" href="${libreTubeIntent(id)}" data-lt="${id}">📥 Download for offline (LibreTube)</a></p>` : ""}
     ${STORIES[n] ? `<h3 class="after">✅ After the video</h3>${quiz(STORIES[n].questions, n, "story")}
       <div class="card"><h3>🗣️ Your turn</h3><p>${esc(STORIES[n].tell)}</p></div>` : ""}
-    <div class="foot"><a class="btn next" href="#/day/${n}/listen">◀ BACK TO LISTENING</a></div></div>`;
-  const root = $app.firstElementChild; bindHelp(root); if (STORIES[n]) bindQuiz(root);
+    <div class="foot"><a class="btn next" href="#/day/${n}/${vnext.id}">NEXT: ${esc(vnext.en)} ▶</a></div></div>`;
+  const root = $app.firstElementChild; bindHelp(root); bindTimer(root); if (STORIES[n]) bindQuiz(root);
   if (!(media && media.video)) return;
   const v = document.getElementById("vp");
   const vurl = URL.createObjectURL(media.video); v.src = vurl;
@@ -486,11 +490,7 @@ function dayScreen(n) {
       ${PLAN.map((p, i) => `<a class="round" href="#/day/${n}/${p.id}">
         <span class="r-i">${p.icon}</span><span class="r-n">ROUND ${i + 1}</span>
         <span class="r-t">${esc(p.en)}</span><span class="r-m">${p.min} min</span>
-        <span class="fr help r-fr">${esc(p.fr)}</span></a>${p.id === "listen" && STORIES[n] ? `
-      <a class="round video-row" href="#/day/${n}/video">
-        <span class="r-i">🎬</span><span class="r-n">ROUND ${i + 1} · VIDEO</span>
-        <span class="r-t">Watch: ${esc(STORIES[n].title)}</span><span class="r-m">${STORIES[n].min} min</span>
-        <span class="fr help r-fr">Vidéo du jour avec sous-titres anglais (fait partie du round ${i + 1})</span></a>` : ""}`).join("")}
+        <span class="fr help r-fr">${esc(p.fr)}</span></a>`).join("")}
     </div>
     <div class="foot"><a href="#/">◀ Stage select</a></div>
   </div>`;
@@ -546,8 +546,7 @@ function actScreen(n, id) {
         <div class="plays">Plays: <b>0</b>/3</div>
         <div class="fr help">Écoute l'histoire sans lire le texte (3 écoutes maximum), puis réponds aux questions. Le texte apparaît à la fin.</div></div>
       <div class="qs">${quiz(L.questions, n, "listen", true)}</div>
-      <button class="btn reveal">📜 Show the text</button><div class="card transcript hidden">${esc(L.text)}</div>
-      ${videoCard(n)}`;
+      <button class="btn reveal">📜 Show the text</button><div class="card transcript hidden">${esc(L.text)}</div>`;
   } else if (id === "read") {
     const R = d.reading;
     const sents = R.text.match(/[^.!?]+[.!?]+['"]?/g) || [R.text];

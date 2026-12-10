@@ -392,10 +392,11 @@ export const DAYS = [
 export const PLAN = [
   { id: "warmup", min: 10, icon: "🔁", en: "Warm-up", fr: "Échauffement : révision du jour précédent", act: "review" },
   { id: "sound", min: 20, icon: "👂", en: "Sound Battle", fr: "Le son du jour : écouter, distinguer les paires, répéter", act: "sound" },
-  { id: "speak", min: 20, icon: "🗣️", en: "Speak Attack", fr: "Phrases à dire : l'app écoute et vérifie", act: "speak" },
+  { id: "speak", min: 15, icon: "🗣️", en: "Speak Attack", fr: "Phrases à dire : l'app écoute et vérifie", act: "speak" },
   { id: "break", min: 10, icon: "🧃", en: "Break time", fr: "Pause (bouger, boire, pas d'écran)", act: null },
-  { id: "listen", min: 20, icon: "🎧", en: "Listening Round", fr: "Compréhension orale : histoire audio + questions", act: "listen" },
-  { id: "read", min: 20, icon: "📖", en: "Reading Round", fr: "Compréhension écrite : texte + vocabulaire + questions", act: "read" },
+  { id: "video", min: 15, icon: "🎬", en: "Story Video", fr: "Vidéo du jour avec sous-titres anglais + questions", act: "story" },
+  { id: "listen", min: 15, icon: "🎧", en: "Listening Round", fr: "Compréhension orale : histoire audio + questions", act: "listen" },
+  { id: "read", min: 15, icon: "📖", en: "Reading Round", fr: "Compréhension écrite : texte + vocabulaire + questions", act: "read" },
   { id: "challenge", min: 15, icon: "🎤", en: "Boss Challenge", fr: "Défi oral avec un parent + virelangue + enregistrement", act: "challenge" },
   { id: "wrapup", min: 5, icon: "⭐", en: "Results", fr: "Bilan : étoiles du jour et 3 mots retenus", act: "summary" }
 ];
