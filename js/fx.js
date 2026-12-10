@@ -126,3 +126,30 @@ export function special(name) {
 }
 
 export async function putInbox(files) { return saveMediaKey("inbox", { files, at: Date.now() }); }
+
+// ---- Récompenses : confettis et pièces qui s'envolent depuis la bonne réponse
+export function confetti(x = innerWidth / 2, y = innerHeight / 2, n = 26) {
+  const colors = ["#ffcc00", "#ff2d55", "#2de1fc", "#7CFC00", "#ff8c00", "#ffffff"];
+  for (let i = 0; i < n; i++) {
+    const p = document.createElement("i");
+    p.className = "confetti";
+    const a = Math.random() * Math.PI * 2, v = 80 + Math.random() * 160;
+    p.style.cssText = `left:${x}px;top:${y}px;background:${colors[i % colors.length]};--dx:${Math.cos(a) * v}px;--dy:${Math.sin(a) * v - 120}px;--r:${Math.random() * 720 - 360}deg`;
+    document.body.appendChild(p); setTimeout(() => p.remove(), 1200);
+  }
+}
+export function coinPop(x, y, n) {
+  const c = document.createElement("div");
+  c.className = "coin-pop"; c.textContent = `+${n} 🪙`;
+  c.style.left = x + "px"; c.style.top = y + "px";
+  document.body.appendChild(c); setTimeout(() => c.remove(), 1300);
+  tone(988, 0.08, "square", 0.05); tone(1319, 0.12, "square", 0.05, 0.08);
+}
+export function trophy(title, sub) {
+  const d = document.createElement("div");
+  d.className = "trophy-pop";
+  d.innerHTML = `<div class="t-ico">🏆</div><div class="t-title">${title}</div><div class="t-sub">${sub}</div>`;
+  document.body.appendChild(d); confetti(innerWidth / 2, innerHeight / 2, 60);
+  [0, .12, .24, .36].forEach((t, i) => tone([523, 659, 784, 1047][i], .18, "square", .06, t));
+  setTimeout(() => d.remove(), 2400);
+}

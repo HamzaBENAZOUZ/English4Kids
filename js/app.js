@@ -1,5 +1,6 @@
 import { DAYS, PLAN, personalize, NAMES } from "./content.js";
 import { STORIES } from "./stories.js";
+import { emojiFor, qEmoji } from "./emoji.js";
 import * as PH from "./phoneme.js";
 import * as S from "./speech.js";
 import * as DB from "./db.js";
@@ -7,7 +8,7 @@ import * as FX from "./fx.js";
 
 const $app = document.getElementById("app");
 // Version de l'app web : à changer en même temps que version.json à chaque mise en ligne.
-const WEB_VERSION = "2026.12.10-9";
+const WEB_VERSION = "2026.12.10-10";
 const APK_RELEASE_API = "https://api.github.com/repos/HamzaBENAZOUZ/English4Kids/releases/tags/apk-latest";
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const dayOf = n => DAYS[n - 1];
@@ -101,8 +102,24 @@ const KO_AT = 70;
 
 // ---------- Retour visuel et combo ----------
 let combo = 0;
+// ---- Pièces 🪙 et trophées : récompenses gardées sur l'appareil
+const coins = () => +localStorage.getItem("e4k_coins") || 0;
+function addCoins(n, el) {
+  localStorage.setItem("e4k_coins", coins() + n);
+  const r = el ? el.getBoundingClientRect() : { left: innerWidth / 2, top: innerHeight / 2, width: 0, height: 0 };
+  FX.coinPop(r.left + r.width / 2, r.top, n);
+  document.querySelectorAll(".coins-n").forEach(e => e.textContent = coins());
+}
+const trophies = () => { try { return JSON.parse(localStorage.getItem("e4k_trophies")) || []; } catch { return []; } };
+function addTrophy(key, title, sub) {
+  const t = trophies(); if (t.includes(key)) return false;
+  t.push(key); localStorage.setItem("e4k_trophies", JSON.stringify(t));
+  FX.trophy(title, sub); addCoins(30); return true;
+}
+const PRAISE = ["AWESOME! 🤩", "SUPER! 💪", "BRILLIANT! 🌟", "WELL DONE! 👏", "AMAZING! 🔥", "YES! 🎯", "FANTASTIC! 🚀", "GREAT JOB! 🙌"];
+const praise = () => PRAISE[Math.floor(Math.random() * PRAISE.length)];
 function hit(score) {
-  const label = score >= 90 ? "PERFECT!" : score >= 70 ? "GREAT!" : score >= 50 ? "GOOD!" : "TRY AGAIN!";
+  const label = score >= 90 ? praise() : score >= 70 ? "GREAT! 👍" : score >= 50 ? "GOOD! 🙂" : "TRY AGAIN! 💪";
   if (score >= 70) combo++; else combo = 0;
   if (current && combo > 0 && combo % 3 === 0) {
     // Coup spécial du stage : tous les 3 coups réussis d'affilée
@@ -110,6 +127,7 @@ function hit(score) {
     document.querySelector(".fighter.player")?.classList.remove("lunge"); void document.body.offsetWidth;
     document.querySelector(".fighter.player")?.classList.add("lunge");
   } else FX.flash(label, score >= 50 ? "good" : "bad", combo >= 2 ? `${combo} HIT COMBO!` : "");
+  if (score >= 70 && !hit.noCoin) addCoins(score >= 90 ? 5 : 3);
   if (score >= 50) { FX.sfx("hit"); document.querySelector(".boss-sprite")?.classList.remove("hurt"); void document.body.offsetWidth; document.querySelector(".boss-sprite")?.classList.add("hurt"); }
   else FX.sfx("miss");
   updateHud();
@@ -122,7 +140,7 @@ function hud(d) {
   const hp = Math.max(0, 100 - Math.round(stageScore(d) * 100 / KO_AT));
   return `<div class="hud">
     <div class="hud-side"><div class="hud-name">${esc(fighterName())}</div><div class="bar you"><i style="width:100%"></i></div></div>
-    <div class="hud-mid">STAGE<br><b>${d.day}</b></div>
+    <div class="hud-mid">STAGE<br><b>${d.day}</b><span class="hud-coins">🪙 <span class="coins-n">${coins()}</span></span></div>
     <div class="hud-side right"><div class="hud-name">${esc(bossName(d))}</div><div class="bar boss"><i id="bossbar" style="width:${hp}%"></i></div></div>
   </div>`;
 }
@@ -262,8 +280,8 @@ function quiz(qs, day, activity, readAloud = false, text = "") {
     const src = sourceSentence(text, q.q, q.options[q.answer]);
     return `<div class="card quiz" data-day="${day}" data-act="${activity}" data-i="${i}" data-ans="${q.answer}"
       data-h1="${esc(h[1])}" data-h1fr="${esc(h[2])}" data-src="${esc(src)}">
-      <div class="q">${i + 1}. ${esc(q.q)} ${readAloud ? `<button class="mini qsay">🔊</button>` : ""} <span class="stars">${b != null ? starStr(S.stars(b)) : ""}</span></div>
-      <div class="opts">${q.options.map((o, j) => `<button class="opt" data-j="${j}">${esc(o)}</button>`).join("")}</div>
+      <div class="q"><span class="q-emo">${qEmoji(q.q)}</span> <span class="q-txt">${i + 1}. ${esc(q.q)}</span> ${readAloud ? `<button class="mini qsay">🔊</button>` : ""} <span class="stars">${b != null ? starStr(S.stars(b)) : ""}</span></div>
+      <div class="opts">${q.options.map((o, j) => `<button class="opt" data-j="${j}">${emojiFor(o) ? `<span class="o-emo">${emojiFor(o)}</span> ` : ""}<span class="o-txt">${esc(o)}</span></button>`).join("")}</div>
       <div class="qhint"></div>
     </div>`;
   }).join("");
@@ -272,16 +290,26 @@ function bindQuiz(root) {
   root.querySelectorAll(".card.quiz").forEach(c => {
     let tries = 0;
     const day = +c.dataset.day, act = c.dataset.act, i = c.dataset.i, ans = +c.dataset.ans;
-    c.querySelector(".qsay")?.addEventListener("click", () => S.speak(c.querySelector(".q").firstChild.textContent.replace(/^\d+\.\s*/, "")));
+    c.querySelector(".qsay")?.addEventListener("click", () => S.speak(c.querySelector(".q-txt").textContent.replace(/^\d+\.\s*/, "")));
     c.querySelectorAll(".opt").forEach(o => o.onclick = () => {
       if (c.classList.contains("solved")) return;
       tries++;
       if (+o.dataset.j === ans) {
         o.classList.add("right"); c.classList.add("solved");
         const score = tries === 1 ? 100 : tries === 2 ? 50 : 20;
-        DB.record(day, act, "q" + i, score, o.textContent);
+        DB.record(day, act, "q" + i, score, o.querySelector(".o-txt").textContent);
         c.querySelector(".stars").textContent = starStr(S.stars(Math.max(score, DB.best(day, act, "q" + i) || 0)));
-        hit(score);
+        hit.noCoin = true; hit(score); hit.noCoin = false;
+        const r = o.getBoundingClientRect(); FX.confetti(r.left + r.width / 2, r.top + r.height / 2, tries === 1 ? 30 : 12);
+        addCoins(tries === 1 ? 10 : 5, o);
+        c.querySelector(".qhint").innerHTML = tries === 1 ? `🎉 <b>${praise()}</b> First try: +10 🪙` : `👍 <b>Good!</b> You found it: +5 🪙`;
+        c.dataset.first = tries === 1 ? "1" : "0";
+        // Trophée : toutes les questions du bloc justes du premier coup
+        const block = c.parentElement, all = [...block.querySelectorAll(".card.quiz")];
+        if (all.length > 1 && all.every(x => x.classList.contains("solved"))) {
+          if (all.every(x => x.dataset.first === "1")) addTrophy(`${day}-${act}`, "PERFECT ROUND!", `All answers right the first time · +30 🪙`);
+          else setTimeout(() => FX.flash("ROUND CLEAR! ✅", "good"), 900);
+        }
       } else {
         o.classList.add("wrong"); o.disabled = true; FX.sfx("miss"); combo = 0;
         const box = c.querySelector(".qhint"), src = c.dataset.src;
@@ -294,8 +322,8 @@ function bindQuiz(root) {
         } else {
           const right = c.querySelector(`.opt[data-j="${ans}"]`);
           right.classList.add("right", "shown"); c.classList.add("solved");
-          box.innerHTML = `✅ <b>The answer is: ${esc(right.textContent)}</b>${src ? `<br><i>« ${esc(src)} »</i>` : ""}<div class="fr help">Pas grave ! Retiens bien cette réponse, elle reviendra.</div>`;
-          S.speak("The answer is: " + right.textContent);
+          box.innerHTML = `✅ <b>The answer is: ${esc(right.querySelector(".o-txt").textContent)}</b>${src ? `<br><i>« ${esc(src)} »</i>` : ""}<div class="fr help">Pas grave ! Retiens bien cette réponse, elle reviendra.</div>`;
+          S.speak("The answer is: " + right.querySelector(".o-txt").textContent);
           DB.record(day, act, "q" + i, 0, "shown");
         }
       }
@@ -485,7 +513,8 @@ function homeScreen() {
     <p class="ver">v${WEB_VERSION}${localStorage.getItem("e4k_apk") ? " · APK " + localStorage.getItem("e4k_apk") : ""} · tap the logo to check for updates</p>
     <div id="update-box"></div>
     <p class="sub">ENGLISH BOOTCAMP · 8 STAGES</p>
-    ${key ? `<p class="welcome">Welcome, <b>${esc(fighterName())}</b>! Choose your stage.</p>`
+    ${key ? `<p class="welcome">Welcome, <b>${esc(fighterName())}</b>! Choose your stage.</p>
+      <div class="rewards"><span>🪙 <b class="coins-n">${coins()}</b> coins</span><span>🏆 <b>${trophies().length}</b> ${trophies().length === 1 ? "trophy" : "trophies"}</span><span>⭐ <b>${DAYS.filter(d => stageScore(d) >= KO_AT).length}</b>/8 K.O.</span></div>`
       : `<p class="welcome warn">No player code yet. Ask a parent to open the player link.</p>`}
     <div class="stages">
       ${DAYS.map(d => {

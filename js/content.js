@@ -40,7 +40,7 @@ export const DAYS = [
       questions: [
         { q: "Where does {F3} live?", options: ["In Scotland", "In Ireland", "In Wales"], answer: 0 },
         { q: "What colour is {F3}'s hair?", options: ["Brown", "Red", "Blond"], answer: 1 },
-        { q: "How many cats has she got?", options: ["One", "Two", "Three"], answer: 1 },
+        { q: "How many cats has {F3} got?", options: ["One", "Two", "Three"], answer: 1 },
         { q: "What does {F3} NOT like?", options: ["Swimming", "Pizza", "Football"], answer: 2 }
       ]
     },
@@ -120,13 +120,13 @@ export const DAYS = [
     ],
     listening: {
       title: "At the café",
-      text: "On Saturday, Sam and his dad go to a café. The waiter says, 'Hello! What would you like?' Dad says, 'I'd like a cup of tea and a cheese sandwich, please.' Sam is very hungry. He wants a big breakfast, but it is too expensive. So he orders pancakes with strawberries and a glass of orange juice. The pancakes are delicious! Biscuit is waiting outside. Sam gives him a little piece of sausage.",
+      text: "On Saturday, Sam and his dad go to a café. The waiter says, 'Hello! What would you like?' Dad says, 'I'd like a cup of tea and a cheese sandwich, please.' Sam is very hungry. He wants a big breakfast, but it is too expensive. So he orders pancakes with strawberries and a glass of orange juice. The pancakes are delicious! Biscuit is waiting outside. Sam gives him a little piece of pancake.",
       questions: [
         { q: "When do they go to the café?", options: ["On Friday", "On Saturday", "On Sunday"], answer: 1 },
         { q: "What does Dad drink?", options: ["Coffee", "Tea", "Orange juice"], answer: 1 },
         { q: "Why doesn't Sam have a big breakfast?", options: ["It's too big", "It's too expensive", "He isn't hungry"], answer: 1 },
         { q: "What does Sam eat?", options: ["Pancakes", "A sandwich", "Sausages"], answer: 0 },
-        { q: "What does Biscuit get?", options: ["A pancake", "Nothing", "A piece of sausage"], answer: 2 }
+        { q: "What does Biscuit get?", options: ["A sausage", "Nothing", "A piece of pancake"], answer: 2 }
       ]
     },
     reading: {

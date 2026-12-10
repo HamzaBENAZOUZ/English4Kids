@@ -260,3 +260,24 @@ body.has-nav { padding-bottom: calc(76px + env(safe-area-inset-bottom)); }
 .psw { display: flex; gap: 6px; margin: 8px 0; padding: 4px; background: rgba(0,0,0,.35); border-radius: 12px; }
 .psw-b { flex: 1; padding: 10px 6px; border: 0; border-radius: 9px; background: transparent; color: #fff; font: inherit; font-weight: 800; cursor: pointer; }
 .psw-b.on { background: #ffcc00; color: #1a0633; }
+
+/* Récompenses */
+.confetti { position: fixed; width: 9px; height: 14px; border-radius: 2px; z-index: 300; pointer-events: none;
+  animation: conf 1.1s cubic-bezier(.2,.7,.4,1) forwards; }
+@keyframes conf { to { transform: translate(var(--dx), calc(var(--dy) + 260px)) rotate(var(--r)); opacity: 0; } }
+.coin-pop { position: fixed; z-index: 310; transform: translate(-50%, 0); font-family: var(--font-title); font-size: 1.4rem; color: #ffcc00;
+  text-shadow: 2px 2px 0 #000; pointer-events: none; animation: coinup 1.2s ease-out forwards; }
+@keyframes coinup { to { transform: translate(-50%, -90px) scale(1.3); opacity: 0; } }
+.trophy-pop { position: fixed; inset: 0; z-index: 305; display: flex; flex-direction: column; align-items: center; justify-content: center;
+  background: rgba(10, 2, 25, .75); pointer-events: none; animation: tpop 2.4s ease forwards; }
+.trophy-pop .t-ico { font-size: 7rem; animation: tbounce .6s ease infinite alternate; }
+.trophy-pop .t-title { font-family: var(--font-title); font-size: clamp(28px, 8vw, 56px); color: #ffcc00; text-shadow: 3px 3px 0 #000; }
+.trophy-pop .t-sub { color: #fff; font-weight: 800; margin-top: 6px; }
+@keyframes tbounce { to { transform: translateY(-14px) scale(1.08); } }
+@keyframes tpop { 0% { opacity: 0; } 10%, 85% { opacity: 1; } 100% { opacity: 0; } }
+.hud-coins { display: block; font-size: 11px; color: #ffcc00; margin-top: 2px; }
+.rewards { display: flex; justify-content: center; gap: 10px; flex-wrap: wrap; margin: 4px 0 12px; }
+.rewards span { background: rgba(0,0,0,.35); border: 2px solid #ffcc00; border-radius: 999px; padding: 5px 12px; font-weight: 800; }
+.o-emo { font-size: 1.2em; margin-right: 2px; }
+.q-emo { font-size: 1.1em; }
+.card.quiz.solved { box-shadow: 0 0 0 3px #3ddc84 inset; }
