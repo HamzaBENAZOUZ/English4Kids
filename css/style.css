@@ -281,3 +281,25 @@ body.has-nav { padding-bottom: calc(76px + env(safe-area-inset-bottom)); }
 .o-emo { font-size: 1.2em; margin-right: 2px; }
 .q-emo { font-size: 1.1em; }
 .card.quiz.solved { box-shadow: 0 0 0 3px #3ddc84 inset; }
+
+/* Orthographe */
+.card.spell .sp-word { display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; margin: 12px 0; }
+.sp-c, .sp-l { width: 42px; height: 50px; font-size: 1.6rem; font-weight: 800; text-align: center; border-radius: 10px; text-transform: lowercase; }
+.sp-c { display: inline-flex; align-items: center; justify-content: center; background: rgba(255,255,255,.12); color: #fff; }
+.sp-c.sp-sp { background: none; width: 16px; }
+.sp-l { border: 3px dashed #ffcc00; background: #fff; color: #1a0b33; padding: 0; }
+.sp-l:focus, .sp-full:focus { outline: 3px solid #00e5ff; }
+.sp-l.ok, .sp-full.ok { border: 3px solid #3ddc84; background: #d9ffe8; }
+.sp-l.bad { border: 3px solid #ff4d6d; background: #ffe0e6; }
+.sp-l.shown, .sp-full.shown { border: 3px solid #ffcc00; background: #fff6cc; }
+.sp-fr { font-size: 1.15rem; margin: 8px 0; }
+.sp-full { width: 100%; box-sizing: border-box; font-size: 1.4rem; padding: 10px 12px; border-radius: 10px; border: 3px solid #ffcc00; background: #fff; color: #1a0b33; }
+.card.spell .sp-check { display: block; margin: 10px auto 4px; }
+.sp-pat { font-family: monospace; font-size: 1.4rem; letter-spacing: 2px; margin: 6px 0; }
+.ok-t { color: #3ddc84; }
+.bad-t { color: #ff4d6d; font-weight: 800; }
+.sp-tile { display: inline-block; min-width: 26px; padding: 2px 6px; margin: 2px; border-radius: 6px; background: #ffcc00; color: #1a0b33; font-weight: 800; text-align: center; }
+.card.spell.solved { box-shadow: 0 0 0 3px #3ddc84 inset; }
+.sp-pat { display: flex; flex-wrap: wrap; gap: 4px 16px; font-family: monospace; font-size: 1.4rem; letter-spacing: 0; margin: 6px 0; }
+.sp-pw { display: inline-flex; gap: 5px; white-space: nowrap; }
+.sp-pw > * { min-width: .8em; text-align: center; }

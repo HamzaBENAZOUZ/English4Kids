@@ -8,7 +8,7 @@ import * as FX from "./fx.js";
 
 const $app = document.getElementById("app");
 // Version de l'app web : à changer en même temps que version.json à chaque mise en ligne.
-const WEB_VERSION = "2026.12.10-10";
+const WEB_VERSION = "2026.12.10-11";
 const APK_RELEASE_API = "https://api.github.com/repos/HamzaBENAZOUZ/English4Kids/releases/tags/apk-latest";
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const dayOf = n => DAYS[n - 1];
@@ -88,7 +88,7 @@ function groupItems(d, g) {
     case "pair": return d.sound.pairs.flatMap(p => [["pair", p[0]], ["pair", p[1]]]);
     case "speak": return d.sentences.map(s => ["speak", s]);
     case "listen": return d.listening.questions.map((q, i) => ["listen", "q" + i]);
-    case "read": return d.reading.questions.map((q, i) => ["read", "q" + i]);
+    case "read": return [...d.reading.questions.map((q, i) => ["read", "q" + i]), ...spellItems(d).map(x => ["spell", x.w])];
     case "boss": return [["twister", d.sound.twister], ["challenge", "mission"]];
   }
 }
@@ -285,6 +285,145 @@ function quiz(qs, day, activity, readAloud = false, text = "") {
       <div class="qhint"></div>
     </div>`;
   }).join("");
+}
+// ---------- Orthographe : lettres manquantes + mot entier ----------
+const norm = t => String(t).toLowerCase().replace(/[’`]/g, "'").replace(/\s+/g, " ").trim();
+function spellItems(d) {
+  const gaps = d.sound.words.filter((w, i, a) => /[aeiou]/i.test(w.slice(1)) && a.indexOf(w) === i).slice(0, 5).map(w => ({ kind: "gap", w }));
+  const full = d.reading.vocab.map(([en, fr]) => ({ kind: "full", w: en, fr }));
+  return [...gaps, ...full];
+}
+// Lettres cachées : les voyelles (sauf la 1re lettre), au moins une, pas plus de la moitié.
+function gapMask(w) {
+  // Voyelles a e i o u (jamais la 1re lettre, jamais deux cases vides collées)
+  const idx = [];
+  [...w].forEach((ch, i) => { if (i > 0 && /[aeiou]/i.test(ch) && !idx.includes(i - 1)) idx.push(i); });
+  return idx.length ? idx : [w.length - 1];
+}
+function spellBlock(d, n) {
+  const items = spellItems(d);
+  const card = (it, k) => {
+    const b = DB.best(n, "spell", it.w), emo = emojiFor(it.w);
+    const head = `<div class="q"><span class="q-emo">${emo || (it.kind === "gap" ? "🧩" : "✍️")}</span> <span class="q-txt">${k + 1}.</span>
+      <button class="mini sp-say">🔊</button> <span class="stars">${b != null ? starStr(S.stars(b)) : ""}</span></div>`;
+    let body;
+    if (it.kind === "gap") {
+      const mask = gapMask(it.w);
+      body = `<div class="sp-word">${[...it.w].map((ch, i) => mask.includes(i)
+        ? `<input class="sp-l" data-i="${i}" maxlength="1" autocomplete="off" autocapitalize="off" spellcheck="false" inputmode="text">`
+        : `<span class="sp-c${ch === " " ? " sp-sp" : ""}">${esc(ch)}</span>`).join("")}</div>`;
+    } else {
+      body = `<p class="sp-fr">🇫🇷 <b>${esc(it.fr)}</b> → in English?</p>
+        <input class="sp-full" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="type the word…">`;
+    }
+    return `<div class="card spell" data-kind="${it.kind}" data-w="${esc(it.w)}">${head}${body}
+      <button class="btn sp-check">✔ CHECK</button><div class="qhint"></div></div>`;
+  };
+  const gaps = items.filter(x => x.kind === "gap"), full = items.filter(x => x.kind === "full");
+  return `<h3 class="sec">✍️ SPELLING 1 · MISSING LETTERS <small>Listen 🔊 and fill in the missing letters.</small></h3>
+    <div class="fr help">Écoute le mot et complète les lettres qui manquent.</div>
+    <div class="sp-block">${gaps.map(card).join("")}</div>
+    <h3 class="sec">✍️ SPELLING 2 · WRITE THE WORD <small>Write the English word.</small></h3>
+    <div class="fr help">Écris le mot anglais en entier. Tu peux écouter 🔊 si tu bloques.</div>
+    <div class="sp-block">${full.map((it, k) => card(it, k)).join("")}</div>`;
+}
+// Affiche un mot lettre par lettre ; show(ch, i) dit si la lettre est visible. Les mots restent groupés.
+function spellPattern(t, show) {
+  let i = -1;
+  return `<div class="sp-pat">${t.split(" ").map(word => `<span class="sp-pw">${[...word].map(ch => { i++; return show(ch, i) ? `<b class="ok-t">${esc(ch)}</b>` : "<span>_</span>"; }).join("")}</span>${(i++, "")}`).join("")}</div>`;
+}
+function bindSpell(root, n) {
+  root.querySelectorAll(".card.spell").forEach(c => {
+    let tries = 0;
+    const w = c.dataset.w, gap = c.dataset.kind === "gap", box = c.querySelector(".qhint");
+    const boxes = [...c.querySelectorAll(".sp-l")], full = c.querySelector(".sp-full");
+    c.querySelector(".sp-say").onclick = () => S.speak(w);
+    // Cases lettres : passe à la suivante, retour arrière revient
+    boxes.forEach((b, k) => {
+      b.addEventListener("input", () => { b.value = b.value.slice(-1); b.classList.remove("bad"); if (b.value && boxes[k + 1]) boxes.slice(k + 1).find(x => !x.readOnly)?.focus(); });
+      b.addEventListener("keydown", e => { if (e.key === "Backspace" && !b.value && k > 0) boxes[k - 1].focus(); if (e.key === "Enter") check(); });
+    });
+    full?.addEventListener("keydown", e => { if (e.key === "Enter") check(); });
+    c.querySelector(".sp-check").onclick = check;
+    function done(score) {
+      c.classList.add("solved"); boxes.forEach(b => b.readOnly = true); if (full) full.readOnly = true;
+      c.querySelector(".sp-check").disabled = true;
+      DB.record(n, "spell", w, score, gap ? w : full.value);
+      c.querySelector(".stars").textContent = starStr(S.stars(Math.max(score, DB.best(n, "spell", w) || 0)));
+    }
+    function check() {
+      if (c.classList.contains("solved")) return;
+      let ok, wrongIdx = [];
+      if (gap) {
+        if (boxes.some(b => !b.value.trim())) { box.innerHTML = `✏️ Fill in every box first!`; boxes.find(b => !b.value.trim()).focus(); return; }
+        boxes.forEach(b => { const good = norm(b.value) === norm(w[+b.dataset.i]); b.classList.toggle("ok", good); b.classList.toggle("bad", !good); if (good) b.readOnly = true; else wrongIdx.push(+b.dataset.i); });
+        ok = !wrongIdx.length;
+      } else {
+        if (!full.value.trim()) { box.innerHTML = `✏️ Type the word first!`; full.focus(); return; }
+        ok = norm(full.value) === norm(w);
+      }
+      tries++;
+      if (ok) {
+        const score = tries === 1 ? 100 : tries === 2 ? 60 : 30;
+        if (full) full.classList.add("ok");
+        done(score);
+        hit.noCoin = true; hit(Math.max(score, 55)); hit.noCoin = false;
+        const r = c.getBoundingClientRect(); FX.confetti(r.left + r.width / 2, r.top + 40, tries === 1 ? 30 : 12);
+        addCoins(tries === 1 ? 10 : 5, c.querySelector(".sp-check"));
+        box.innerHTML = tries === 1 ? `🎉 <b>${praise()}</b> Perfect spelling: +10 🪙` : `👍 <b>Good!</b> You got it: +5 🪙`;
+        S.speak(w); c.dataset.first = tries === 1 ? "1" : "0";
+        const all = [...c.parentElement.querySelectorAll(".card.spell")];
+        if (all.length > 1 && all.every(x => x.classList.contains("solved"))) {
+          if (all.every(x => x.dataset.first === "1")) addTrophy(`${n}-spell-${gap ? "gap" : "full"}`, "SPELLING MASTER!", "Every word right the first time · +30 🪙");
+          else setTimeout(() => FX.flash("ROUND CLEAR! ✅", "good"), 900);
+        }
+        return;
+      }
+      FX.sfx("miss"); combo = 0;
+      if (tries === 1) {
+        // Indice 1 : ce qui est juste/faux + écoute
+        if (gap) {
+          box.innerHTML = `💡 <b>Try again!</b> The <span class="bad-t">red</span> letters are wrong. Listen 🔊 to the sound again.
+            <button class="mini fr-hint">🇫🇷</button><div class="fr qfr hidden">Les lettres en rouge sont fausses. Réécoute bien le son du mot.</div>`;
+          boxes.find(b => !b.readOnly)?.select();
+        } else {
+          const g = norm(full.value), t = norm(w);
+          const nw = t.split(" ").length, nl = t.replace(/ /g, "").length;
+          box.innerHTML = `💡 <b>Try again!</b> ${nw > 1 ? `It's <b>${nw} words</b>, ${nl} letters` : `The word has <b>${nl} letters</b>`} and starts with <b>${esc(t[0].toUpperCase())}</b>.
+            ${spellPattern(t, (ch, i) => i === 0 || g[i] === ch)}<span class="hint">Green = right letter in the right place.</span>
+            <button class="mini fr-hint">🇫🇷</button><div class="fr qfr hidden">Le mot a ${t.replace(/ /g, "").length} lettres et commence par « ${esc(t[0])} ». Les lettres vertes sont bien placées.</div>`;
+          full.select();
+        }
+        box.querySelector(".fr-hint").onclick = () => box.querySelector(".qfr").classList.toggle("hidden");
+        S.speak(w);
+      } else if (tries === 2) {
+        // Indice 2 : lettres à utiliser / une lettre sur deux révélée
+        if (gap) {
+          const left = wrongIdx.map(i => w[i]).sort(() => Math.random() - .5);
+          box.innerHTML = `🆘 <b>Last try!</b> Use these letters: ${left.map(l => `<span class="sp-tile">${esc(l)}</span>`).join(" ")}
+            <div class="fr help">Utilise ces lettres, dans le bon ordre.</div>`;
+          boxes.find(b => !b.readOnly)?.select();
+        } else {
+          const t = norm(w);
+          const half = spellPattern(t, (ch, i) => i % 2 === 0);
+          const tiles = [...t.replace(/ /g, "")].sort(() => Math.random() - .5);
+          box.innerHTML = `🆘 <b>Last try!</b> ${half}
+            Letters: ${tiles.map(l => `<span class="sp-tile">${esc(l)}</span>`).join(" ")}
+            <div class="fr help">Voici une lettre sur deux, et toutes les lettres du mot en désordre.</div>`;
+          full.select();
+        }
+        S.speak(w);
+      } else {
+        // Correction
+        if (gap) boxes.forEach(b => { if (!b.readOnly) { b.value = w[+b.dataset.i]; b.classList.remove("bad"); b.classList.add("shown"); } });
+        else { full.value = w; full.classList.add("shown"); }
+        box.innerHTML = `✅ <b>The answer is: ${esc(w)}</b> <button class="mini sp-say2">🔊</button>
+          <div class="fr help">Pas grave ! Écris-le 3 fois sur une feuille pour le retenir.</div>`;
+        box.querySelector(".sp-say2").onclick = () => S.speak(w);
+        S.speak(w); c.dataset.first = "0"; done(0);
+      }
+    }
+  });
 }
 function bindQuiz(root) {
   root.querySelectorAll(".card.quiz").forEach(c => {
@@ -672,7 +811,8 @@ function actScreen(n, id) {
         ${sents.map(s => s.trim()).map(s => `<div class="sent"><span class="stxt">${esc(s)}</span>
           <button class="mini ssay">🔊</button>${(S.canRecognize || PH.enabled()) ? `<button class="mini sread" data-s="${esc(s)}">🎙️</button>` : ""}<span class="sres"></span></div>`).join("")}</div>
       <div class="card vocab"><h3>WORD BANK</h3>${R.vocab.map(([en, fr]) => `<span class="chip" title="${esc(fr)}"><b>${esc(en)}</b> <span class="fr help">= ${esc(fr)}</span></span>`).join(" ")}</div>
-      <div class="qs">${quiz(R.questions, n, "read", false, R.text)}</div>`;
+      <div class="qs">${quiz(R.questions, n, "read", false, R.text)}</div>
+      ${spellBlock(d, n)}`;
   } else if (id === "challenge") {
     const C = d.challenge;
     body = `<h3 class="sec">TONGUE TWISTER</h3>${speakCard({ text: d.sound.twister, day: n, activity: "twister", item: d.sound.twister })}
@@ -699,7 +839,7 @@ function actScreen(n, id) {
   }
   $app.innerHTML = actShell(d, p, body);
   const root = $app.firstElementChild;
-  bindHelp(root); bindTimer(root); bindSpeakCards(root); bindQuiz(root);
+  bindHelp(root); bindTimer(root); bindSpeakCards(root); bindQuiz(root); bindSpell(root, n);
   root.querySelectorAll(".ssay").forEach(b => b.onclick = () => S.speak(b.parentElement.querySelector(".stxt").textContent));
   root.querySelectorAll(".stxt").forEach(t => t.onclick = () => S.speak(t.textContent));
   root.querySelectorAll(".sread").forEach(b => b.onclick = async () => {
