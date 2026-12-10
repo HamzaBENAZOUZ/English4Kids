@@ -250,3 +250,8 @@ h3.after { margin: 14px 4px 6px; }
 #navbar .nb.go { background: #ffcc00; color: #1a0633; }
 #navbar .nb:active { transform: scale(.94); }
 body.has-nav { padding-bottom: calc(76px + env(safe-area-inset-bottom)); }
+.qhint:empty { display: none; }
+.qhint { margin-top: 10px; padding: 10px 12px; border-radius: 10px; background: rgba(255, 204, 0, .12); border-left: 4px solid #ffcc00; line-height: 1.4; }
+.qhint .hidden { display: none; }
+.opt.right.shown { outline: 3px dashed #fff; }
+.opt:disabled { opacity: .55; }

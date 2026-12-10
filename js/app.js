@@ -7,7 +7,7 @@ import * as FX from "./fx.js";
 
 const $app = document.getElementById("app");
 // Version de l'app web : à changer en même temps que version.json à chaque mise en ligne.
-const WEB_VERSION = "2026.12.10-5";
+const WEB_VERSION = "2026.12.10-6";
 const APK_RELEASE_API = "https://api.github.com/repos/HamzaBENAZOUZ/English4Kids/releases/tags/apk-latest";
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const dayOf = n => DAYS[n - 1];
@@ -230,12 +230,41 @@ function bindSpeakCards(root) {
 }
 
 // ---------- Composant : QCM ----------
-function quiz(qs, day, activity, readAloud = false) {
+// Indices automatiques : type de réponse attendu (d'après le mot interrogatif) et phrase du texte qui contient la réponse.
+const HINTS = [
+  [/^how old/i, "The answer is an age (a number).", "La réponse est un âge."],
+  [/^how many|^how much/i, "The answer is a number or a quantity.", "La réponse est un nombre ou une quantité."],
+  [/^where/i, "The answer is a place.", "La réponse est un lieu."],
+  [/^when|what time|what day/i, "The answer is a time or a day.", "La réponse est un moment ou un jour."],
+  [/^who/i, "The answer is a person or an animal.", "La réponse est une personne ou un animal."],
+  [/^why/i, "Look for 'because'.", "Cherche « because » (parce que)."],
+  [/^what .*(job|work)/i, "The answer is a job.", "La réponse est un métier."],
+  [/^what/i, "The answer is a thing or an action.", "La réponse est une chose ou une action."]
+];
+const stem = w => w.toLowerCase().replace(/[^a-z0-9']/g, "").replace(/(ing|ed|es|s)$/, "");
+function sourceSentence(text, q, answer) {
+  if (!text) return "";
+  const sents = text.match(/[^.!?]+[.!?]+/g) || [text];
+  const key = new Set((answer + " " + q).split(/\s+/).map(stem).filter(w => w.length > 2 && !/^(the|and|what|who|where|when|how|does|did|his|her|they|this|that|with|from|are|was|she|for)$/.test(w)));
+  const ans = new Set(answer.split(/\s+/).map(stem).filter(w => w.length > 1));
+  let best = "", bestScore = 0;
+  for (const s of sents) {
+    const ws = s.split(/\s+/).map(stem);
+    const score = ws.filter(w => ans.has(w)).length * 3 + ws.filter(w => key.has(w)).length;
+    if (score > bestScore) { bestScore = score; best = s.trim(); }
+  }
+  return bestScore >= 2 ? best : "";
+}
+function quiz(qs, day, activity, readAloud = false, text = "") {
   return qs.map((q, i) => {
     const b = DB.best(day, activity, "q" + i);
-    return `<div class="card quiz" data-day="${day}" data-act="${activity}" data-i="${i}" data-ans="${q.answer}">
+    const h = HINTS.find(([re]) => re.test(q.q)) || [null, "Read the question again slowly.", "Relis la question lentement."];
+    const src = sourceSentence(text, q.q, q.options[q.answer]);
+    return `<div class="card quiz" data-day="${day}" data-act="${activity}" data-i="${i}" data-ans="${q.answer}"
+      data-h1="${esc(h[1])}" data-h1fr="${esc(h[2])}" data-src="${esc(src)}">
       <div class="q">${i + 1}. ${esc(q.q)} ${readAloud ? `<button class="mini qsay">🔊</button>` : ""} <span class="stars">${b != null ? starStr(S.stars(b)) : ""}</span></div>
       <div class="opts">${q.options.map((o, j) => `<button class="opt" data-j="${j}">${esc(o)}</button>`).join("")}</div>
+      <div class="qhint"></div>
     </div>`;
   }).join("");
 }
@@ -253,7 +282,23 @@ function bindQuiz(root) {
         DB.record(day, act, "q" + i, score, o.textContent);
         c.querySelector(".stars").textContent = starStr(S.stars(Math.max(score, DB.best(day, act, "q" + i) || 0)));
         hit(score);
-      } else { o.classList.add("wrong"); FX.sfx("miss"); combo = 0; }
+      } else {
+        o.classList.add("wrong"); o.disabled = true; FX.sfx("miss"); combo = 0;
+        const box = c.querySelector(".qhint"), src = c.dataset.src;
+        if (tries === 1) {
+          box.innerHTML = `💡 <b>Try again!</b> ${esc(c.dataset.h1)}
+            ${src ? `<br>🔎 The answer is in this part: <button class="mini src-say">🔊 Listen</button> <button class="mini src-show">👀 Read</button><div class="src hidden"><i>« ${esc(src)} »</i></div>` : ""}
+            <button class="mini fr-hint">🇫🇷</button><div class="fr qfr hidden">${esc(c.dataset.h1fr)}${src ? " La réponse se trouve dans la phrase à écouter." : ""}</div>`;
+          box.querySelector(".fr-hint").onclick = () => box.querySelector(".qfr").classList.toggle("hidden");
+          if (src) { box.querySelector(".src-say").onclick = () => S.speak(src); box.querySelector(".src-show").onclick = () => box.querySelector(".src").classList.toggle("hidden"); }
+        } else {
+          const right = c.querySelector(`.opt[data-j="${ans}"]`);
+          right.classList.add("right", "shown"); c.classList.add("solved");
+          box.innerHTML = `✅ <b>The answer is: ${esc(right.textContent)}</b>${src ? `<br><i>« ${esc(src)} »</i>` : ""}<div class="fr help">Pas grave ! Retiens bien cette réponse, elle reviendra.</div>`;
+          S.speak("The answer is: " + right.textContent);
+          DB.record(day, act, "q" + i, 0, "shown");
+        }
+      }
     });
   });
 }
@@ -328,9 +373,13 @@ async function videoScreen(n) {
       <div class="card"><h3>📜 SUBTITLES</h3><p class="hint">Tap a line to jump there.</p><div id="cues" class="cues">${media.subs ? "" : "<p class='hint'>No subtitle file.</p>"}</div></div>
       <p class="hint">📦 Offline video ✔</p>`;
   } else if (id) {
-    body = `<div class="yt"><iframe src="https://www.youtube-nocookie.com/embed/${id}?cc_load_policy=1&cc_lang_pref=en&hl=en&rel=0&modestbranding=1&playsinline=1"
-      title="Video" referrerpolicy="strict-origin-when-cross-origin" allow="accelerometer; encrypted-media; gyroscope; picture-in-picture; fullscreen" allowfullscreen></iframe></div>
-      <p class="hint">🌐 Online video. <span class="fr help">Pour l'avion, le parent doit importer le fichier de la vidéo dans l'espace Parents.</span></p>`;
+    body = `<div class="card center dl-card"><div class="big">📥</div>
+        <p><b>Download the video with English subtitles</b></p>
+        <button class="btn big" id="v-dl">📥 DOWNLOAD (video + subtitles)</button>
+        <div id="v-dlstate" class="hint"></div>
+        <div class="fr help">Un appui : LibreTube télécharge la vidéo et les sous-titres anglais, puis la vidéo revient toute seule ici. Elle se lit ensuite dans le lecteur de l'appli, sous-titres activés, même en avion.</div></div>
+      <p class="center"><button class="mini" id="v-online">▶ Watch online now (YouTube player)</button></p>
+      <div id="v-yt"></div>`;
   } else {
     body = `<div class="card center"><div class="big">🎬</div><p>Your video is coming soon!</p><div class="fr help">Le parent ajoute la vidéo dans l'espace Parents.</div></div>`;
   }
@@ -341,11 +390,24 @@ async function videoScreen(n) {
     <div class="act-head"><a href="#/day/${n}" class="back">◀</a><h2>🎬 Story Video</h2>${timerHtml(vp.min)}${helpBtn()}</div>
     ${STORIES[n] ? `<div class="card center">${storyIntro(n)}</div>` : ""}
     ${body}
-    ${id && !(media && media.video) ? `<p class="center"><a class="btn" href="${libreTubeIntent(id)}" data-lt="${id}">📥 Download for offline (LibreTube)</a></p>` : ""}
-    ${STORIES[n] ? `<h3 class="after">✅ After the video</h3>${quiz(STORIES[n].questions, n, "story")}
+    ${STORIES[n] ? `<h3 class="after">✅ After the video</h3>${quiz(STORIES[n].questions, n, "story", false, STORIES[n].about)}
       <div class="card"><h3>🗣️ Your turn</h3><p>${esc(STORIES[n].tell)}</p></div>` : ""}
     <div class="foot"><a class="btn next" href="#/day/${n}/${vnext.id}">NEXT: ${esc(vnext.en)} ▶</a></div></div>`;
   const root = $app.firstElementChild; bindHelp(root); bindTimer(root); if (STORIES[n]) bindQuiz(root);
+  const dl = document.getElementById("v-dl");
+  if (dl) dl.onclick = async () => {
+    const st = document.getElementById("v-dlstate");
+    localStorage.setItem("e4k_autoimport", String(n));
+    if (!EF) { location.href = libreTubeIntent(id); return; }
+    try { await EF.downloadWithLibreTube({ videoId: id, pkg: libreTubePkg() }); st.textContent = "⏳ LibreTube is downloading… the video will come back here."; }
+    catch (e) {
+      st.innerHTML = `Install or update <b>LibreTube English Fighter</b> first.<div class="fr help">Installe ou mets à jour LibreTube (ton fork) : la version avec le téléchargement en un appui.</div>`;
+      EF.openUrl({ url: "https://github.com/HamzaBENAZOUZ/LibreTube/releases/tag/english-fighter-latest" }).catch(() => {});
+    }
+  };
+  const on = document.getElementById("v-online");
+  if (on) on.onclick = () => { document.getElementById("v-yt").innerHTML = `<div class="yt"><iframe src="https://www.youtube-nocookie.com/embed/${id}?cc_load_policy=1&cc_lang_pref=en&hl=en&rel=0&modestbranding=1&playsinline=1&autoplay=1"
+      title="Video" referrerpolicy="strict-origin-when-cross-origin" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen></iframe></div>`; on.remove(); };
   if (!(media && media.video)) return;
   const v = document.getElementById("vp");
   const vurl = URL.createObjectURL(media.video); v.src = vurl;
@@ -545,7 +607,7 @@ function actScreen(n, id) {
         <button class="btn big play-story">▶ PLAY</button> <button class="btn slow-story">🐢 SLOW</button> <button class="btn stop-story">⏹</button>
         <div class="plays">Plays: <b>0</b>/3</div>
         <div class="fr help">Écoute l'histoire sans lire le texte (3 écoutes maximum), puis réponds aux questions. Le texte apparaît à la fin.</div></div>
-      <div class="qs">${quiz(L.questions, n, "listen", true)}</div>
+      <div class="qs">${quiz(L.questions, n, "listen", true, L.text)}</div>
       <button class="btn reveal">📜 Show the text</button><div class="card transcript hidden">${esc(L.text)}</div>`;
   } else if (id === "read") {
     const R = d.reading;
@@ -555,7 +617,7 @@ function actScreen(n, id) {
         ${sents.map(s => s.trim()).map(s => `<div class="sent"><span class="stxt">${esc(s)}</span>
           <button class="mini ssay">🔊</button>${(S.canRecognize || PH.enabled()) ? `<button class="mini sread" data-s="${esc(s)}">🎙️</button>` : ""}<span class="sres"></span></div>`).join("")}</div>
       <div class="card vocab"><h3>WORD BANK</h3>${R.vocab.map(([en, fr]) => `<span class="chip" title="${esc(fr)}"><b>${esc(en)}</b> <span class="fr help">= ${esc(fr)}</span></span>`).join(" ")}</div>
-      <div class="qs">${quiz(R.questions, n, "read")}</div>`;
+      <div class="qs">${quiz(R.questions, n, "read", false, R.text)}</div>`;
   } else if (id === "challenge") {
     const C = d.challenge;
     body = `<h3 class="sec">TONGUE TWISTER</h3>${speakCard({ text: d.sound.twister, day: n, activity: "twister", item: d.sound.twister })}
@@ -680,14 +742,18 @@ async function importScreen() {
       <button class="btn" id="imp-go" ${video ? "" : "disabled"}>✅ Importer</button> <span id="imp-res"></span></div>`}
     <div class="foot"><a href="#/">◀ Retour</a></div></div>`;
   const go = document.getElementById("imp-go"); if (!go) return;
+  const auto = localStorage.getItem("e4k_autoimport");
+  if (auto && !guess) document.getElementById("imp-day").value = auto;
   go.onclick = async () => {
     const day = +document.getElementById("imp-day").value;
     document.getElementById("imp-res").textContent = "⏳…";
     const m = (await FX.getMedia(day)) || {};
     const subs = sub ? FX.srtToVtt(await sub.text()) : m.subs;
     try { await FX.saveMedia(day, { video, subs, name: video.name }); } catch (e) { document.getElementById("imp-res").textContent = "Espace insuffisant ?"; return; }
-    await FX.clearInbox(); FX.flash("SAVED!", "good"); location.hash = `#/day/${day}/video`;
+    await FX.clearInbox(); localStorage.removeItem("e4k_autoimport"); FX.flash("SAVED!", "good"); location.hash = `#/day/${day}/video`;
   };
+  // Vidéo demandée depuis le bouton DOWNLOAD (ou jour reconnu) : import automatique, sans clic.
+  if (video && (guess || auto)) go.click();
 }
 
 function voiceScreen() {

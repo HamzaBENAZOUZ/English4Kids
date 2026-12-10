@@ -127,6 +127,19 @@ public class EnglishFighterPlugin extends Plugin {
         }
     }
 
+    // Un appui : LibreTube télécharge la vidéo + les sous-titres anglais puis renvoie les fichiers ici automatiquement.
+    @PluginMethod
+    public void downloadWithLibreTube(PluginCall call) {
+        String id = call.getString("videoId"), pkg = call.getString("pkg", "com.github.libretube.debug");
+        Intent i = new Intent("io.github.hamzabenazouz.englishfighter.DOWNLOAD");
+        i.setPackage(pkg);
+        i.putExtra("videoId", id);
+        i.putExtra("returnPackage", getContext().getPackageName());
+        i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        try { getContext().startActivity(i); call.resolve(); }
+        catch (ActivityNotFoundException e) { call.reject("LIBRETUBE_OLD"); }
+    }
+
     @PluginMethod
     public void openUrl(PluginCall call) {
         Intent web = new Intent(Intent.ACTION_VIEW, Uri.parse(call.getString("url")));
