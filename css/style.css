@@ -237,3 +237,16 @@ details.words li { margin: 2px 0; }
 h3.after { margin: 14px 4px 6px; }
 .round.video-row { margin-left: 18px; border-color: #ffcc00; }
 .round.video-row .r-t { font-size: .95em; }
+
+/* Barre de navigation fixe en bas */
+#navbar { position: fixed; left: 0; right: 0; bottom: 0; z-index: 50; display: flex; justify-content: space-around; gap: 4px;
+  padding: 6px 6px calc(6px + env(safe-area-inset-bottom)); background: rgba(14, 4, 32, .96); border-top: 2px solid #ffcc00; }
+#navbar:empty { display: none; }
+#navbar .nb { flex: 1; max-width: 120px; display: flex; flex-direction: column; align-items: center; gap: 1px; padding: 5px 2px;
+  background: none; border: 0; border-radius: 10px; color: #fff; text-decoration: none; font: inherit; cursor: pointer; }
+#navbar .nb span { font-size: 1.35rem; line-height: 1.1; }
+#navbar .nb small { font-size: .68rem; font-weight: 800; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+#navbar .nb.on { background: rgba(255, 204, 0, .18); color: #ffcc00; }
+#navbar .nb.go { background: #ffcc00; color: #1a0633; }
+#navbar .nb:active { transform: scale(.94); }
+body.has-nav { padding-bottom: calc(76px + env(safe-area-inset-bottom)); }

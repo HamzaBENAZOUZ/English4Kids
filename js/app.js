@@ -7,7 +7,7 @@ import * as FX from "./fx.js";
 
 const $app = document.getElementById("app");
 // Version de l'app web : à changer en même temps que version.json à chaque mise en ligne.
-const WEB_VERSION = "2026.12.10-4";
+const WEB_VERSION = "2026.12.10-5";
 const APK_RELEASE_API = "https://api.github.com/repos/HamzaBENAZOUZ/English4Kids/releases/tags/apk-latest";
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const dayOf = n => DAYS[n - 1];
@@ -968,10 +968,30 @@ function loginScreen(mode = "login") {
   };
 }
 
+// ---------- Barre de navigation fixe en bas ----------
+function navBar(parts) {
+  let nav = document.getElementById("navbar");
+  if (!nav) { nav = document.createElement("nav"); nav.id = "navbar"; document.body.appendChild(nav); }
+  const login = !DB.playerKey() && parts[0] !== "parent" || parts[0] === "login" || parts[0] === "signup";
+  if (login) { nav.innerHTML = ""; document.body.classList.remove("has-nav"); return; }
+  document.body.classList.add("has-nav");
+  const day = parts[0] === "day" ? +parts[1] : 0, rid = parts[2] || "";
+  const i = PLAN.findIndex(p => p.id === rid);
+  const prev = day && i > 0 ? PLAN[i - 1] : null, next = day && i >= 0 && i < PLAN.length - 1 ? PLAN[i + 1] : null;
+  const b = (href, icon, label, cls = "") => `<a class="nb ${cls}" href="${href}"><span>${icon}</span><small>${label}</small></a>`;
+  nav.innerHTML = `<button class="nb" id="nb-back"><span>◀</span><small>Back</small></button>
+    ${b("#/", "🏠", "Home", parts.length === 0 ? "on" : "")}
+    ${day ? b(`#/day/${day}`, "🥊", `Stage ${day}`, !rid ? "on" : "") : b("#/names", "✏️", "Fighters", parts[0] === "names" ? "on" : "")}
+    ${prev ? b(`#/day/${day}/${prev.id}`, "⏮", prev.en.split(" ")[0]) : day && !rid && day > 1 ? b(`#/day/${day - 1}`, "⏮", `Stage ${day - 1}`) : b("#/voice", "🗣️", "Voice", parts[0] === "voice" ? "on" : "")}
+    ${next ? b(`#/day/${day}/${next.id}`, "⏭", next.en.split(" ")[0], "go") : day && !rid ? b(`#/day/${day}/${PLAN[0].id}`, "▶", "Start", "go") : b("#/parent", "👨‍👦", "Parents", parts[0] === "parent" ? "on" : "")}`;
+  document.getElementById("nb-back").onclick = () => { if (history.length > 1) history.back(); else location.hash = day ? `#/day/${day}` : "#/"; };
+}
+
 // ---------- Routeur ----------
 function route() {
   S.stopSpeaking(); clearInterval(timerInt);
   const parts = location.hash.replace(/^#\/?/, "").split("/").filter(Boolean);
+  navBar(parts); window.scrollTo(0, 0);
   if (parts[0] === "signup") return loginScreen("signup");
   if (parts[0] === "login" || (!DB.playerKey() && parts[0] !== "parent")) return loginScreen();
   if (parts[0] === "day" && +parts[1] >= 1 && +parts[1] <= 8) return parts[2] === "video" ? videoScreen(+parts[1]) : parts[2] ? actScreen(+parts[1], parts[2]) : dayScreen(+parts[1]);
