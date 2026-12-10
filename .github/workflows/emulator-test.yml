@@ -15,6 +15,7 @@ jobs:
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+      - uses: actions/checkout@v4
       - name: Download APK
         run: curl -sL -o app.apk https://github.com/HamzaBENAZOUZ/English4Kids/releases/download/native-latest/english-fighter-native.apk
       - uses: reactivecircus/android-emulator-runner@v2
@@ -31,7 +32,17 @@ jobs:
             adb exec-out screencap -p > shot1.png
             adb shell dumpsys activity top | grep -iE "ACTIVITY|mResumed" | head -5 || true
             adb logcat -d | grep -E "Capacitor|Console|E4K|AndroidRuntime|FATAL" | grep -v "cr_AwContents" | tail -150
-            adb exec-out uiautomator dump /dev/tty | head -c 3000 || true
+            # Compte de test sans données réelles (emutest), créé pour l'émulateur uniquement
+            python3 .github/scripts/tap.py "Identifiant" 1; adb shell input text emutest
+            python3 .github/scripts/tap.py "Mot de passe" 1; adb shell input text emulator-only-1; adb shell input keyevent 66
+            sleep 12; adb exec-out screencap -p > shot2.png
+            for d in 1 2 3 4 5 6 7 8; do
+              python3 .github/scripts/tap.py "STAGE $d"; sleep 3
+              python3 .github/scripts/tap.py "Listening Round"; sleep 3
+              python3 .github/scripts/tap.py "WATCH"; sleep 15; adb exec-out screencap -p > video$d.png
+              adb shell input keyevent 4; sleep 2; adb shell input keyevent 4; sleep 2; adb shell input keyevent 4; sleep 3
+            done
+            adb logcat -d | grep -E "Console|E4K" | grep -v "voices" | tail -40
       - name: Publish screenshot
         if: always()
         uses: softprops/action-gh-release@v2
@@ -39,4 +50,6 @@ jobs:
           tag_name: emulator-test
           name: Emulator test
           prerelease: true
-          files: shot1.png
+          files: |
+            shot*.png
+            video*.png
