@@ -7,7 +7,7 @@ import * as FX from "./fx.js";
 
 const $app = document.getElementById("app");
 // Version de l'app web : à changer en même temps que version.json à chaque mise en ligne.
-const WEB_VERSION = "2026.12.10-1";
+const WEB_VERSION = "2026.12.10-2";
 const APK_RELEASE_API = "https://api.github.com/repos/HamzaBENAZOUZ/English4Kids/releases/tags/apk-latest";
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const dayOf = n => DAYS[n - 1];
@@ -412,24 +412,42 @@ function homeScreen() {
 }
 
 // ---------- Mises à jour : app web (version.json) et APK (release GitHub) ----------
+// App native : cherche le dernier APK publié, le télécharge dans l'app puis ouvre l'installeur Android.
+const NATIVE_RELEASE_API = "https://api.github.com/repos/HamzaBENAZOUZ/English4Kids/releases/tags/native-latest";
+async function nativeUpdate(box, quiet) {
+  if (!box) return;
+  let mine = 0, latest = 0, url = "";
+  try {
+    mine = (await EF.appInfo()).build || 0;
+    const r = await (await fetch(NATIVE_RELEASE_API, { cache: "no-store" })).json();
+    latest = +((r.name || "").match(/build (\d+)/) || [])[1] || 0;
+    const a = (r.assets || []).find(x => x.name === "english-fighter-native.apk"); url = a ? a.browser_download_url : "";
+  } catch (e) { if (!quiet) box.innerHTML = `<div class="card center">No internet: can't check for updates.</div>`; return; }
+  if (!url || latest <= mine) { if (!quiet) box.innerHTML = `<div class="card center">✅ You have the latest version! (build ${mine})</div>`; return; }
+  box.innerHTML = `<div class="card center"><p>🆕 New version: build <b>${latest}</b> (you have ${mine})</p>
+    <button class="btn big" id="upd-install">⬆️ INSTALL UPDATE</button><div id="upd-state" class="hint">Your progress, names and photos are kept.</div></div>`;
+  document.getElementById("upd-install").onclick = async () => {
+    const st = document.getElementById("upd-state"), btn = document.getElementById("upd-install");
+    if (!(await EF.canInstall()).allowed) {
+      st.innerHTML = `Android needs your OK once: allow <b>English Fighter</b> to install apps, then come back and tap again.<div class="fr help">Une seule fois : autorise English Fighter à installer des applis, puis reviens et appuie à nouveau.</div>`;
+      await EF.openInstallSettings(); return;
+    }
+    btn.disabled = true;
+    const h = await EF.addListener("updateProgress", p => { st.textContent = p.percent >= 0 ? `Downloading… ${p.percent}%` : "Downloading…"; });
+    try { await EF.installUpdate({ url }); st.textContent = "Tap INSTALL / UPDATE on the Android screen."; }
+    catch (e) { st.textContent = "Download failed: " + (e.message || e); btn.disabled = false; }
+    h.remove();
+  };
+}
 async function checkUpdates() {
   const box = document.getElementById("update-box"); if (!box) return;
   box.innerHTML = `<div class="card center">🔎 Checking for updates…</div>`;
+  if (NATIVE) return nativeUpdate(box, false);
   const parts = [];
   try {
     const v = await (await fetch("version.json?t=" + Date.now(), { cache: "no-store" })).json();
     if (v.web && v.web !== WEB_VERSION) parts.push(`<p>🆕 New app version <b>${esc(v.web)}</b></p><button class="btn" id="upd-web">⬆️ UPDATE NOW</button>`);
   } catch (e) { parts.push(`<p>No internet: can't check the app version.</p>`); }
-  if (NATIVE) {
-    // App native : le contenu est dans l'APK, donc une nouvelle version = un nouvel APK.
-    try {
-      const v = await (await fetch("https://hamzabenazouz.github.io/English4Kids/version.json?t=" + Date.now(), { cache: "no-store" })).json();
-      box.innerHTML = `<div class="card center">${v.web && v.web !== WEB_VERSION
-        ? `<p>🆕 New version <b>${esc(v.web)}</b> (you have ${WEB_VERSION})</p><a class="btn" target="_blank" href="https://github.com/HamzaBENAZOUZ/English4Kids/releases/download/native-latest/english-fighter-native.apk">📥 DOWNLOAD THE NEW APP</a><div class="hint">Open the downloaded file to install it over this app. Your progress, names and photos are kept.</div>`
-        : "✅ You have the latest version!"}</div>`;
-    } catch (e) { box.innerHTML = `<div class="card center">No internet: can't check for updates.</div>`; }
-    return;
-  }
   const apk = localStorage.getItem("e4k_apk");
   try {
     const r = await (await fetch(APK_RELEASE_API, { cache: "no-store" })).json();
@@ -977,5 +995,6 @@ window.addEventListener("e4k-voices", () => { if (location.hash.startsWith("#/vo
     await loadPhotos().catch(() => {}); await syncFighters().catch(() => {}); await syncSettings().catch(() => {});
     route();
   }
+  if (NATIVE && EF && location.hash.replace(/^#\/?/, "") === "") setTimeout(() => nativeUpdate(document.getElementById("update-box"), true).catch(() => {}), 1500);
   if ("serviceWorker" in navigator && !NATIVE) navigator.serviceWorker.register("sw.js").catch(() => {});
 })();
