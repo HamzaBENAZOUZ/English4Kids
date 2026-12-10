@@ -18,6 +18,6 @@ for attempt in range(8):
         x, y = (b[0] + b[2]) // 2, (b[1] + b[3]) // 2
         print(f"tap '{want}' at {x},{y}"); subprocess.run(["adb", "shell", "input", "tap", str(x), str(y)]); sys.exit(0)
     # pas visible : on fait défiler vers le bas puis on réessaie
-    subprocess.run(["adb", "shell", "input", "swipe", "500", "1500", "500", "700", "300"])
+    subprocess.run(["adb", "shell", "input", "swipe", "160", "520", "160", "220", "300"])
     time.sleep(2)
 print(f"NOT FOUND: {want}"); print(" | ".join(re.findall(r'text="([^"]+)"', xml))[:1500])
