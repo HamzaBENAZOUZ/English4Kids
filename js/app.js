@@ -1,4 +1,5 @@
 import { DAYS, PLAN, personalize, NAMES } from "./content.js";
+import { STORIES } from "./stories.js";
 import * as PH from "./phoneme.js";
 import * as S from "./speech.js";
 import * as DB from "./db.js";
@@ -6,7 +7,7 @@ import * as FX from "./fx.js";
 
 const $app = document.getElementById("app");
 // Version de l'app web : à changer en même temps que version.json à chaque mise en ligne.
-const WEB_VERSION = "2026.12.09-7";
+const WEB_VERSION = "2026.12.10-1";
 const APK_RELEASE_API = "https://api.github.com/repos/HamzaBENAZOUZ/English4Kids/releases/tags/apk-latest";
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const dayOf = n => DAYS[n - 1];
@@ -294,10 +295,17 @@ if (EF) EF.addListener("shared", pullSharedFiles);
 function libreTubeIntent(id) {
   return `intent://www.youtube.com/watch?v=${id}#Intent;scheme=https;package=${libreTubePkg()};S.browser_fallback_url=${encodeURIComponent("https://github.com/HamzaBENAZOUZ/LibreTube/actions")};end`;
 }
+function storyIntro(day) {
+  const st = STORIES[day]; if (!st) return "";
+  return `<div class="story-head"><div class="big">${st.emoji}</div><h3>${esc(st.title)}</h3>
+      <p class="hint">${esc(st.channel)} · ${st.min} min</p></div>
+    <p>${esc(st.about)}</p><div class="fr help">${esc(st.aboutFr)}</div>
+    <details class="words"><summary>📝 Before you watch: ${st.words.length} words</summary><ul>${st.words.map(w => `<li>${esc(w)}</li>`).join("")}</ul></details>`;
+}
 function videoCard(day) {
   const id = youtubeId(DB.videos()[day]);
-  return `<div class="card center video"><h3>🎬 VIDEO · English subtitles</h3>
-    <p>Watch the video of the day with English subtitles.</p>
+  return `<div class="card center video"><h3>🎬 STORY OF THE DAY · English subtitles</h3>
+    ${storyIntro(day)}
     <a class="btn big" href="#/day/${day}/video">🎬 WATCH</a> <span class="vbadge" data-day="${day}">${id ? "" : "coming soon"}</span>
     ${id ? `<div style="margin-top:10px"><a class="btn" href="${libreTubeIntent(id)}" data-lt="${id}">📥 Download (LibreTube)</a></div>` : ""}
     <div class="fr help">La vidéo s'ouvre dans le lecteur de l'app, sur un écran à part. Pour l'avion : « Download (LibreTube) » ouvre la vidéo dans LibreTube → Télécharger (qualité + sous-titres English) → onglet Téléchargements → ⋮ → « Send to English Fighter » → choisir English Fighter. La vidéo arrive ici, hors connexion.</div></div>`;
@@ -328,9 +336,12 @@ async function videoScreen(n) {
   }
   $app.innerHTML = `<div class="screen stage-bg st${n} video-screen">
     <div class="act-head"><a href="#/day/${n}/listen" class="back">◀</a><h2>🎬 Video · Stage ${n}</h2>${helpBtn()}</div>
+    ${STORIES[n] ? `<div class="card story-mini">${STORIES[n].emoji} <b>${esc(STORIES[n].title)}</b> <span class="hint">· ${esc(STORIES[n].channel)}</span></div>` : ""}
     ${body}
+    ${STORIES[n] ? `<h3 class="after">✅ After the video</h3>${quiz(STORIES[n].questions, n, "story")}
+      <div class="card"><h3>🗣️ Your turn</h3><p>${esc(STORIES[n].tell)}</p></div>` : ""}
     <div class="foot"><a class="btn next" href="#/day/${n}/listen">◀ BACK TO LISTENING</a></div></div>`;
-  const root = $app.firstElementChild; bindHelp(root);
+  const root = $app.firstElementChild; bindHelp(root); if (STORIES[n]) bindQuiz(root);
   if (!(media && media.video)) return;
   const v = document.getElementById("vp");
   const vurl = URL.createObjectURL(media.video); v.src = vurl;

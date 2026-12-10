@@ -228,3 +228,10 @@ label.inline { display: flex; gap: 8px; align-items: center; }
 .logo.has-img { transform:none; background:none; filter:none; -webkit-text-stroke:0; }
 .logo.has-img img { display:block; max-width:min(90vw, 520px); max-height:30vh; margin:0 auto; object-fit:contain; }
 .home-title { text-align:center; font-family:var(--font-title); font-size:clamp(20px, 6vw, 36px); margin:0 0 6px; }
+.story-head .big { font-size: 2.6rem; line-height: 1; }
+.story-head h3 { margin: 4px 0 0; }
+details.words { text-align: left; margin-top: 8px; }
+details.words summary { cursor: pointer; font-weight: 800; }
+details.words li { margin: 2px 0; }
+.story-mini { padding: 8px 12px; }
+h3.after { margin: 14px 4px 6px; }
