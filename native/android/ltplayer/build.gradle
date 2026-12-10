@@ -1,0 +1,41 @@
+// LibreTube playback engine (NewPipe extractor + SABR + PoToken) embedded in English Fighter.
+apply plugin: 'com.android.library'
+apply plugin: 'org.jetbrains.kotlin.android'
+apply plugin: 'com.google.protobuf'
+
+android {
+    namespace = "com.github.libretube"
+    compileSdk = rootProject.ext.compileSdkVersion
+    defaultConfig { minSdkVersion 26 }
+    buildFeatures { buildConfig = true }
+    compileOptions {
+        coreLibraryDesugaringEnabled true
+        sourceCompatibility JavaVersion.VERSION_21
+        targetCompatibility JavaVersion.VERSION_21
+    }
+    kotlinOptions { jvmTarget = "21" }
+}
+
+protobuf {
+    protoc { artifact = "com.google.protobuf:protoc:4.33.5" }
+    generateProtoTasks {
+        all().each { task -> task.builtins { java { option "lite" } } }
+    }
+}
+
+dependencies {
+    coreLibraryDesugaring "com.android.tools:desugar_jdk_libs_nio:2.1.5"
+    api "androidx.media3:media3-exoplayer:1.9.2"
+    api "androidx.media3:media3-exoplayer-hls:1.9.2"
+    api "androidx.media3:media3-exoplayer-dash:1.9.2"
+    api "androidx.media3:media3-ui:1.9.2"
+    implementation "androidx.appcompat:appcompat:$androidxAppCompatVersion"
+    implementation "androidx.lifecycle:lifecycle-runtime-ktx:2.10.0"
+    implementation "androidx.webkit:webkit:$androidxWebkitVersion"
+    implementation "com.github.libre-tube:NewPipeExtractor:894ae97"
+    implementation "com.squareup.okhttp3:okhttp:5.3.2"
+    implementation "org.jetbrains.kotlinx:kotlinx-serialization-json:1.11.0"
+    implementation "org.jetbrains.kotlinx:kotlinx-coroutines-android:1.10.2"
+    implementation "com.google.protobuf:protobuf-javalite:4.33.5"
+    implementation "com.google.protobuf:protobuf-kotlin-lite:4.33.5"
+}

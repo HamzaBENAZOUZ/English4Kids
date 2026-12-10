@@ -127,6 +127,16 @@ public class EnglishFighterPlugin extends Plugin {
         }
     }
 
+    // Lecteur vidéo intégré (moteur LibreTube embarqué dans l'appli), sous-titres anglais activés.
+    @PluginMethod
+    public void openPlayer(PluginCall call) {
+        Intent i = new Intent(getContext(), com.github.libretube.ef.EfPlayerActivity.class);
+        i.putExtra("videoId", call.getString("videoId"));
+        i.putExtra("title", call.getString("title", ""));
+        i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        try { getContext().startActivity(i); call.resolve(); } catch (Exception e) { call.reject(e.getMessage()); }
+    }
+
     // Un appui : LibreTube télécharge la vidéo + les sous-titres anglais puis renvoie les fichiers ici automatiquement.
     @PluginMethod
     public void downloadWithLibreTube(PluginCall call) {

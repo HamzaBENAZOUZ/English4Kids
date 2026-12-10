@@ -7,7 +7,7 @@ import * as FX from "./fx.js";
 
 const $app = document.getElementById("app");
 // Version de l'app web : à changer en même temps que version.json à chaque mise en ligne.
-const WEB_VERSION = "2026.12.10-6";
+const WEB_VERSION = "2026.12.10-7";
 const APK_RELEASE_API = "https://api.github.com/repos/HamzaBENAZOUZ/English4Kids/releases/tags/apk-latest";
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const dayOf = n => DAYS[n - 1];
@@ -373,13 +373,13 @@ async function videoScreen(n) {
       <div class="card"><h3>📜 SUBTITLES</h3><p class="hint">Tap a line to jump there.</p><div id="cues" class="cues">${media.subs ? "" : "<p class='hint'>No subtitle file.</p>"}</div></div>
       <p class="hint">📦 Offline video ✔</p>`;
   } else if (id) {
-    body = `<div class="card center dl-card"><div class="big">📥</div>
-        <p><b>Download the video with English subtitles</b></p>
-        <button class="btn big" id="v-dl">📥 DOWNLOAD (video + subtitles)</button>
+    body = `<div class="card center dl-card">
+        ${EF ? `<button class="btn big" id="v-play">▶ PLAY THE VIDEO</button>
+        <p class="hint">Built-in LibreTube player · English subtitles ON</p>` : ""}
+        <button class="btn ${EF ? "" : "big"}" id="v-dl">📥 DOWNLOAD for offline (video + subtitles)</button>
         <div id="v-dlstate" class="hint"></div>
-        <div class="fr help">Un appui : LibreTube télécharge la vidéo et les sous-titres anglais, puis la vidéo revient toute seule ici. Elle se lit ensuite dans le lecteur de l'appli, sous-titres activés, même en avion.</div></div>
-      <p class="center"><button class="mini" id="v-online">▶ Watch online now (YouTube player)</button></p>
-      <div id="v-yt"></div>`;
+        <div class="fr help">▶ lit la vidéo dans l'appli avec le lecteur LibreTube intégré, sous-titres anglais activés (internet nécessaire). 📥 la télécharge avec ses sous-titres pour la regarder sans internet, même en avion.</div></div>
+      ${EF ? "" : `<p class="center"><button class="mini" id="v-online">▶ Watch online now (YouTube player)</button></p><div id="v-yt"></div>`}`;
   } else {
     body = `<div class="card center"><div class="big">🎬</div><p>Your video is coming soon!</p><div class="fr help">Le parent ajoute la vidéo dans l'espace Parents.</div></div>`;
   }
@@ -394,6 +394,8 @@ async function videoScreen(n) {
       <div class="card"><h3>🗣️ Your turn</h3><p>${esc(STORIES[n].tell)}</p></div>` : ""}
     <div class="foot"><a class="btn next" href="#/day/${n}/${vnext.id}">NEXT: ${esc(vnext.en)} ▶</a></div></div>`;
   const root = $app.firstElementChild; bindHelp(root); bindTimer(root); if (STORIES[n]) bindQuiz(root);
+  const vplay = document.getElementById("v-play");
+  if (vplay) vplay.onclick = () => EF.openPlayer({ videoId: id, title: STORIES[n] ? STORIES[n].title : "" }).catch(e => FX.flash("ERROR", "bad"));
   const dl = document.getElementById("v-dl");
   if (dl) dl.onclick = async () => {
     const st = document.getElementById("v-dlstate");

@@ -1,0 +1,157 @@
+package com.github.libretube.ef
+
+import android.graphics.Color
+import android.net.Uri
+import android.os.Bundle
+import android.util.Log
+import android.view.Gravity
+import android.view.View
+import android.view.ViewGroup
+import android.view.WindowManager
+import android.widget.FrameLayout
+import android.widget.ProgressBar
+import android.widget.TextView
+import androidx.appcompat.app.AppCompatActivity
+import androidx.core.net.toUri
+import androidx.lifecycle.lifecycleScope
+import androidx.media3.common.C
+import androidx.media3.common.Format
+import androidx.media3.common.MediaItem
+import androidx.media3.common.MediaItem.SubtitleConfiguration
+import androidx.media3.common.MimeTypes
+import androidx.media3.common.PlaybackException
+import androidx.media3.common.Player
+import androidx.media3.datasource.DefaultDataSource
+import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.hls.HlsMediaSource
+import androidx.media3.exoplayer.source.MediaSource
+import androidx.media3.exoplayer.source.MergingMediaSource
+import androidx.media3.exoplayer.source.ProgressiveMediaSource
+import androidx.media3.extractor.ExtractorsFactory
+import androidx.media3.extractor.text.DefaultSubtitleParserFactory
+import androidx.media3.extractor.text.SubtitleExtractor
+import androidx.media3.ui.PlayerView
+import com.github.libretube.LibreTubeApp
+import com.github.libretube.api.StreamsLoader
+import com.github.libretube.api.obj.Streams
+import com.github.libretube.api.obj.Subtitle
+import com.github.libretube.player.SabrMediaSource
+import com.github.libretube.player.manifest.SabrManifest
+import kotlinx.coroutines.launch
+
+/**
+ * English Fighter's built-in video player, using LibreTube's playback engine
+ * (NewPipe extractor + SABR streaming + PoToken). Plays a YouTube video inside the app,
+ * with English subtitles switched on by default.
+ *
+ * Extras: "videoId" (11 chars), optional "title".
+ */
+@androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
+class EfPlayerActivity : AppCompatActivity() {
+    private var player: ExoPlayer? = null
+    private lateinit var status: TextView
+    private lateinit var spinner: ProgressBar
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        LibreTubeApp.init(this)
+        window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+
+        val root = FrameLayout(this).apply { setBackgroundColor(Color.BLACK) }
+        val view = PlayerView(this).apply {
+            setShowSubtitleButton(true)
+            setShowNextButton(false); setShowPreviousButton(false)
+            controllerAutoShow = true
+        }
+        status = TextView(this).apply { setTextColor(Color.WHITE); textSize = 16f; gravity = Gravity.CENTER; text = intent.getStringExtra("title") ?: "Loading…" }
+        spinner = ProgressBar(this)
+        root.addView(view, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        root.addView(spinner, FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER))
+        root.addView(status, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM).apply { bottomMargin = 160 })
+        setContentView(root)
+
+        val videoId = intent.getStringExtra("videoId")?.takeIf { Regex("^[A-Za-z0-9_-]{11}$").matches(it) }
+        if (videoId == null) { showError("No video"); return }
+
+        val exo = ExoPlayer.Builder(this).build().also { player = it }
+        // Sous-titres anglais activés par défaut
+        exo.trackSelectionParameters = exo.trackSelectionParameters.buildUpon()
+            .setPreferredTextLanguage("en")
+            .setSelectUndeterminedTextLanguage(true)
+            .setIgnoredTextSelectionFlags(0)
+            .build()
+        view.player = exo
+        exo.addListener(object : Player.Listener {
+            override fun onPlaybackStateChanged(state: Int) {
+                if (state == Player.STATE_READY) { spinner.visibility = View.GONE; status.visibility = View.GONE }
+            }
+            override fun onPlayerError(error: PlaybackException) { showError(error.errorCodeName + ": " + (error.message ?: "")) }
+        })
+
+        lifecycleScope.launch {
+            try {
+                val streams = StreamsLoader.getStreams(videoId)
+                status.text = streams.title
+                setSource(exo, videoId, streams)
+                exo.prepare(); exo.playWhenReady = true
+            } catch (e: Exception) {
+                Log.e("EfPlayer", "load failed", e)
+                showError(e.message ?: e.toString())
+            }
+        }
+    }
+
+    /** English subtitles only, human-made first (auto-generated only if nothing else). */
+    private fun englishSubs(streams: Streams): List<Subtitle> {
+        val en = streams.subtitles.filter { it.url != null && it.code?.startsWith("en") == true }
+        return en.filter { it.autoGenerated != true }.ifEmpty { en }.take(1)
+    }
+
+    private fun subtitleFormat(s: Subtitle) = Format.Builder()
+        .setSampleMimeType(s.mimeType ?: MimeTypes.TEXT_VTT)
+        .setLanguage("en")
+        .setSelectionFlags(C.SELECTION_FLAG_DEFAULT)
+        .setRoleFlags(if (s.autoGenerated == true) 0 else C.ROLE_FLAG_CAPTION)
+        .build()
+
+    private fun setSource(exo: ExoPlayer, videoId: String, streams: Streams) {
+        val subs = englishSubs(streams)
+        when {
+            // SABR (même chemin que le lecteur en ligne de LibreTube)
+            !streams.isLive && streams.serverAbrStreamingUrl != null && streams.videoPlaybackUstreamerConfig != null -> {
+                val item = MediaItem.Builder().setUri(streams.serverAbrStreamingUrl.toUri()).setMimeType("application/vnd.yt-ump").build()
+                val main: MediaSource = SabrMediaSource.Factory(SabrManifest(videoId, streams)).createMediaSource(item)
+                val subSources = subs.map { s ->
+                    val format = subtitleFormat(s)
+                    val parserFactory = DefaultSubtitleParserFactory()
+                    val extractors = ExtractorsFactory { arrayOf(SubtitleExtractor(parserFactory.create(format), format)) }
+                    ProgressiveMediaSource.Factory(DefaultDataSource.Factory(this), extractors).createMediaSource(MediaItem.fromUri(s.url!!))
+                }
+                exo.setMediaSource(MergingMediaSource(*(listOf(main) + subSources).toTypedArray()))
+            }
+            streams.hls != null -> {
+                val item = MediaItem.Builder().setUri(streams.hls.toUri()).setMimeType(MimeTypes.APPLICATION_M3U8)
+                    .setSubtitleConfigurations(subs.map { subConfig(it) }).build()
+                exo.setMediaSource(HlsMediaSource.Factory(DefaultDataSource.Factory(this)).createMediaSource(item))
+            }
+            streams.dash != null -> {
+                exo.setMediaItem(MediaItem.Builder().setUri(streams.dash.toUri()).setMimeType(MimeTypes.APPLICATION_MPD)
+                    .setSubtitleConfigurations(subs.map { subConfig(it) }).build())
+            }
+            else -> throw IllegalStateException("No playable stream found")
+        }
+    }
+
+    private fun subConfig(s: Subtitle) = SubtitleConfiguration.Builder(Uri.parse(s.url))
+        .setMimeType(s.mimeType ?: MimeTypes.TEXT_VTT).setLanguage("en")
+        .setSelectionFlags(C.SELECTION_FLAG_DEFAULT).build()
+
+    private fun showError(msg: String) {
+        spinner.visibility = View.GONE
+        status.visibility = View.VISIBLE
+        status.text = "❌ Video error\n$msg\n\nCheck the internet connection, or use DOWNLOAD."
+    }
+
+    override fun onStop() { super.onStop(); player?.pause() }
+    override fun onDestroy() { player?.release(); player = null; super.onDestroy() }
+}
