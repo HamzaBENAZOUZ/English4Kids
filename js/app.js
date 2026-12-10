@@ -7,7 +7,7 @@ import * as FX from "./fx.js";
 
 const $app = document.getElementById("app");
 // Version de l'app web : à changer en même temps que version.json à chaque mise en ligne.
-const WEB_VERSION = "2026.12.10-2";
+const WEB_VERSION = "2026.12.10-3";
 const APK_RELEASE_API = "https://api.github.com/repos/HamzaBENAZOUZ/English4Kids/releases/tags/apk-latest";
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const dayOf = n => DAYS[n - 1];
@@ -486,7 +486,11 @@ function dayScreen(n) {
       ${PLAN.map((p, i) => `<a class="round" href="#/day/${n}/${p.id}">
         <span class="r-i">${p.icon}</span><span class="r-n">ROUND ${i + 1}</span>
         <span class="r-t">${esc(p.en)}</span><span class="r-m">${p.min} min</span>
-        <span class="fr help r-fr">${esc(p.fr)}</span></a>`).join("")}
+        <span class="fr help r-fr">${esc(p.fr)}</span></a>${p.id === "listen" && STORIES[n] ? `
+      <a class="round video-row" href="#/day/${n}/video">
+        <span class="r-i">🎬</span><span class="r-n">ROUND ${i + 1} · VIDEO</span>
+        <span class="r-t">Watch: ${esc(STORIES[n].title)}</span><span class="r-m">${STORIES[n].min} min</span>
+        <span class="fr help r-fr">Vidéo du jour avec sous-titres anglais (fait partie du round ${i + 1})</span></a>` : ""}`).join("")}
     </div>
     <div class="foot"><a href="#/">◀ Stage select</a></div>
   </div>`;

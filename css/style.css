@@ -235,3 +235,5 @@ details.words summary { cursor: pointer; font-weight: 800; }
 details.words li { margin: 2px 0; }
 .story-mini { padding: 8px 12px; }
 h3.after { margin: 14px 4px 6px; }
+.round.video-row { margin-left: 18px; border-color: #ffcc00; }
+.round.video-row .r-t { font-size: .95em; }
