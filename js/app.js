@@ -7,7 +7,7 @@ import * as FX from "./fx.js";
 
 const $app = document.getElementById("app");
 // Version de l'app web : à changer en même temps que version.json à chaque mise en ligne.
-const WEB_VERSION = "2026.12.10-8";
+const WEB_VERSION = "2026.12.10-9";
 const APK_RELEASE_API = "https://api.github.com/repos/HamzaBENAZOUZ/English4Kids/releases/tags/apk-latest";
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const dayOf = n => DAYS[n - 1];
@@ -358,12 +358,16 @@ function videoCard(day) {
 
 async function videoScreen(n) {
   const d = dayOf(n); current = d;
-  let media = await FX.getMedia(n);
+  const local = await FX.getMedia(n);
   const id = youtubeId(DB.videos()[n]);
-  let streamErr = "";
-  // Pas de fichier hors ligne : le moteur LibreTube intégré trouve le flux, lu directement dans la page.
-  if (!(media && media.video) && id && EF) {
-    $app.innerHTML = `<div class="screen stage-bg st${n}"><div class="card center"><div class="big">🎬</div><p>Loading the video…</p><div class="fr help">Chargement de la vidéo avec le lecteur LibreTube intégré…</div></div></div>`;
+  const hasLocal = !!(local && local.video);
+  // Choix du lecteur (barre sous la vidéo) : 📦 hors ligne, ▶ YouTube, 📺 LibreTube. Mémorisé sur l'appareil.
+  let pref = localStorage.getItem("e4k_player") || (hasLocal ? "off" : "yt");
+  if (pref === "off" && !hasLocal) pref = "yt";
+  if (pref === "lt" && !EF) pref = "yt";
+  let media = pref === "off" ? local : null, streamErr = "";
+  if (pref === "lt" && id) {
+    $app.innerHTML = `<div class="screen stage-bg st${n}"><div class="card center"><div class="big">📺</div><p>Loading the video…</p><div class="fr help">Chargement avec le lecteur LibreTube intégré…</div></div></div>`;
     try {
       const r = await EF.resolveStream({ videoId: id });
       if (r.url) media = { videoUrl: r.url, subs: r.subs || null, online: true, quality: r.quality };
@@ -371,9 +375,13 @@ async function videoScreen(n) {
     } catch (e) { streamErr = e.message || String(e); }
     if (location.hash !== `#/day/${n}/video`) return;
   }
+  const sw = (k, label) => `<button class="psw-b ${pref === k ? "on" : ""}" data-p="${k}">${label}</button>`;
+  const bar = id || hasLocal ? `<div class="psw">${hasLocal ? sw("off", "📦 Offline") : ""}${id ? sw("yt", "▶ YouTube") : ""}${id && EF ? sw("lt", "📺 LibreTube") : ""}</div>` : "";
+  const dlBtn = id && !hasLocal ? `<p class="center"><button class="btn" id="v-dl">📥 DOWNLOAD for offline (video + subtitles)</button></p><div id="v-dlstate" class="hint"></div>` : "";
   let body;
   if (media && (media.video || media.videoUrl)) {
     body = `<div class="player"><video id="vp" controls playsinline preload="metadata"></video></div>
+      ${bar}
       <div class="row vctl">
         <button class="btn" id="v-back5">⏪ 5 s</button>
         <button class="btn" id="v-speed">🐢 x1</button>
@@ -382,17 +390,19 @@ async function videoScreen(n) {
       </div>
       <div class="heard" id="v-heard"></div>
       <div class="card"><h3>📜 SUBTITLES</h3><p class="hint">Tap a line to jump there.</p><div id="cues" class="cues">${media.subs ? "" : "<p class='hint'>No subtitle file.</p>"}</div></div>
-      <p class="hint">${media.online ? `🌐 Built-in LibreTube player · ${esc(media.quality || "")}${media.subs ? " · English subtitles ON" : " · no English subtitles found"}` : "📦 Offline video ✔"}</p>
-      ${media.online ? `<p class="center"><button class="btn" id="v-dl">📥 DOWNLOAD for offline (video + subtitles)</button></p><div id="v-dlstate" class="hint"></div>` : ""}`;
+      <p class="hint">${media.online ? `📺 LibreTube player · ${esc(media.quality || "")}${media.subs ? " · English subtitles ON" : " · no English subtitles found"}` : "📦 Offline video ✔"}</p>
+      ${dlBtn}`;
+  } else if (id && pref === "lt") {
+    body = `<div class="card center"><p class="warn">⚠️ LibreTube can't play this video right now.</p><p class="hint">${esc(streamErr)}</p>
+        <div class="fr help">YouTube bloque en ce moment le moteur LibreTube. Choisis ▶ YouTube dans la barre ci-dessous.</div></div>
+      ${bar}${dlBtn}`;
   } else if (id) {
-    body = `<div class="card center dl-card">
-        ${streamErr ? `<p class="warn">⚠️ ${esc(streamErr)}</p>` : ""}
-        ${EF ? `<button class="btn big" id="v-play">▶ PLAY (full screen player)</button>
-        <p class="hint">Built-in LibreTube player · English subtitles ON</p>` : ""}
-        <button class="btn ${EF ? "" : "big"}" id="v-dl">📥 DOWNLOAD for offline (video + subtitles)</button>
-        <div id="v-dlstate" class="hint"></div>
-        <div class="fr help">▶ lit la vidéo dans l'appli avec le lecteur LibreTube intégré, sous-titres anglais activés (internet nécessaire). 📥 la télécharge avec ses sous-titres pour la regarder sans internet, même en avion.</div></div>
-      ${EF ? "" : `<p class="center"><button class="mini" id="v-online">▶ Watch online now (YouTube player)</button></p><div id="v-yt"></div>`}`;
+    body = `<div class="yt"><iframe src="https://www.youtube-nocookie.com/embed/${id}?cc_load_policy=1&cc_lang_pref=en&hl=en&rel=0&modestbranding=1&playsinline=1"
+      title="Video" referrerpolicy="strict-origin-when-cross-origin" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen></iframe></div>
+      ${bar}
+      <p class="hint">▶ YouTube player · English subtitles ON (CC)</p>
+      ${dlBtn}
+      <div class="fr help">Barre sous la vidéo : choisis le lecteur YouTube ou LibreTube. 📥 télécharge la vidéo avec ses sous-titres pour la regarder sans internet.</div>`;
   } else {
     body = `<div class="card center"><div class="big">🎬</div><p>Your video is coming soon!</p><div class="fr help">Le parent ajoute la vidéo dans l'espace Parents.</div></div>`;
   }
@@ -407,6 +417,7 @@ async function videoScreen(n) {
       <div class="card"><h3>🗣️ Your turn</h3><p>${esc(STORIES[n].tell)}</p></div>` : ""}
     <div class="foot"><a class="btn next" href="#/day/${n}/${vnext.id}">NEXT: ${esc(vnext.en)} ▶</a></div></div>`;
   const root = $app.firstElementChild; bindHelp(root); bindTimer(root); if (STORIES[n]) bindQuiz(root);
+  root.querySelectorAll(".psw-b").forEach(b => b.onclick = () => { localStorage.setItem("e4k_player", b.dataset.p); videoScreen(n); });
   const vplay = document.getElementById("v-play");
   if (vplay) vplay.onclick = () => EF.openPlayer({ videoId: id, title: STORIES[n] ? STORIES[n].title : "" }).catch(e => FX.flash("ERROR", "bad"));
   const dl = document.getElementById("v-dl");

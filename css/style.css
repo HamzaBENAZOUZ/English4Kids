@@ -255,3 +255,8 @@ body.has-nav { padding-bottom: calc(76px + env(safe-area-inset-bottom)); }
 .qhint .hidden { display: none; }
 .opt.right.shown { outline: 3px dashed #fff; }
 .opt:disabled { opacity: .55; }
+
+/* Barre de choix du lecteur, sous la vidéo */
+.psw { display: flex; gap: 6px; margin: 8px 0; padding: 4px; background: rgba(0,0,0,.35); border-radius: 12px; }
+.psw-b { flex: 1; padding: 10px 6px; border: 0; border-radius: 9px; background: transparent; color: #fff; font: inherit; font-weight: 800; cursor: pointer; }
+.psw-b.on { background: #ffcc00; color: #1a0633; }
