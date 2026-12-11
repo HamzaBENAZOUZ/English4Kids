@@ -30,7 +30,7 @@ LibreTube est une app Android native : elle ne peut pas être intégrée dans un
 
 ## Supabase
 
-Projet partagé : seules des tables et fonctions préfixées `e4k_` sont utilisées ([supabase/migration.sql](supabase/migration.sql)).
+Projet partagé : seules des tables et fonctions préfixées `e4k_` sont utilisées.
 
 - `e4k_learners` (code joueur secret → prénom) et `e4k_attempts` (chaque essai : jour, activité, élément, score, transcription).
 - RLS activé **sans aucune policy** : la clé publique ne peut pas lire les tables. L'app passe uniquement par des fonctions RPC qui exigent le code joueur (UUID).
