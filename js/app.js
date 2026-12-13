@@ -8,7 +8,7 @@ import * as FX from "./fx.js";
 
 const $app = document.getElementById("app");
 // Version de l'app web : à changer en même temps que version.json à chaque mise en ligne.
-const WEB_VERSION = "2026.12.10-11";
+const WEB_VERSION = "2026.12.13-1";
 const APK_RELEASE_API = "https://api.github.com/repos/HamzaBENAZOUZ/English4Kids/releases/tags/apk-latest";
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const dayOf = n => DAYS[n - 1];
@@ -1073,6 +1073,8 @@ function parentScreen() {
       <p class="hint">Enregistrés dans la base : tu les retrouves sur tous tes appareils. L'icône sur l'écran d'accueil du téléphone reste celle de l'APK.</p></div>
     <div class="card"><h3>Voix et micro</h3><p><a class="btn" href="#/voice">🗣️ Choisir la voix et la vitesse</a></p>
       <label>Accent <select id="p-accent"><option value="en-GB">Britannique (en-GB)</option><option value="en-US">Américain (en-US)</option></select></label>
+      <label>Langue de la reconnaissance vocale <select id="p-asr"><option value="en-US">Américain (en-US) : plus tolérant, conseillé</option><option value="en-GB">Britannique (en-GB)</option></select></label>
+      <p class="hint">Indépendant de l'accent de la voix. Le moteur américain reconnaît mieux les accents d'enfants francophones.</p>
       <p>Reconnaissance vocale : ${S.canRecognize ? "✅ disponible" : "❌ indisponible sur ce navigateur (utilisez Chrome sur Android). Le parent jugera avec 👍/🔁."}</p>
       <button class="btn" id="p-test">🎙️ Tester le micro</button> <span id="p-testres"></span></div>
     <div class="card"><h3>🔬 Mode expert : analyse son par son (open source)</h3>
@@ -1154,6 +1156,7 @@ function parentScreen() {
   };
   const lt = document.getElementById("p-lt"); lt.value = libreTubePkg(); lt.onchange = () => localStorage.setItem("e4k_lt_pkg", lt.value);
   const acc = document.getElementById("p-accent"); acc.value = S.getAccent(); acc.onchange = () => S.setAccent(acc.value);
+  const asr = document.getElementById("p-asr"); asr.value = S.getAsrLang(); asr.onchange = () => S.setAsrLang(asr.value);
   const blobToUrl = b => new Promise(r => { const fr = new FileReader(); fr.onload = () => r(fr.result); fr.readAsDataURL(b); });
   document.getElementById("p-titlesave").onclick = async () => {
     const t = document.getElementById("p-title").value.trim();
@@ -1189,7 +1192,7 @@ function parentScreen() {
   document.getElementById("p-sync").onclick = async () => { await DB.flush(); const ok = await DB.syncDown(); FX.flash(ok ? "SYNC OK" : "OFFLINE", ok ? "good" : "bad"); parentScreen(); };
   document.getElementById("p-test").onclick = async () => {
     const r = document.getElementById("p-testres"); r.textContent = "Dites « hello »…";
-    try { const a = await S.listen(); r.textContent = a.length ? "Entendu : " + a[0] : "Rien entendu."; } catch (e) { r.textContent = "Erreur : " + e.message; }
+    try { const a = await S.listen(); r.textContent = a.length ? "Entendu : " + a.slice(0, 3).join(" / ") : "Rien entendu."; } catch (e) { r.textContent = "Erreur : " + e.message; }
   };
 }
 
