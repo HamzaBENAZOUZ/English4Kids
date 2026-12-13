@@ -8,7 +8,7 @@ import * as FX from "./fx.js";
 
 const $app = document.getElementById("app");
 // Version de l'app web : à changer en même temps que version.json à chaque mise en ligne.
-const WEB_VERSION = "2026.12.13-1";
+const WEB_VERSION = "2026.12.13-2";
 const APK_RELEASE_API = "https://api.github.com/repos/HamzaBENAZOUZ/English4Kids/releases/tags/apk-latest";
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const dayOf = n => DAYS[n - 1];
@@ -1071,6 +1071,7 @@ function parentScreen() {
         ${PHOTOS.logo ? `<button class="mini" id="p-logodel">🗑 Logo d'origine</button>` : ""}</div>
       <button class="btn" id="p-titlesave">💾 Enregistrer le nom</button> <span id="p-titleres"></span>
       <p class="hint">Enregistrés dans la base : tu les retrouves sur tous tes appareils. L'icône sur l'écran d'accueil du téléphone reste celle de l'APK.</p></div>
+    <div class="card"><h3>🎙️ Reconnaissance vocale : état</h3><div id="p-feat"></div></div>
     <div class="card"><h3>Voix et micro</h3><p><a class="btn" href="#/voice">🗣️ Choisir la voix et la vitesse</a></p>
       <label>Accent <select id="p-accent"><option value="en-GB">Britannique (en-GB)</option><option value="en-US">Américain (en-US)</option></select></label>
       <label>Langue de la reconnaissance vocale <select id="p-asr"><option value="en-US">Américain (en-US) : plus tolérant, conseillé</option><option value="en-GB">Britannique (en-GB)</option></select></label>
@@ -1098,13 +1099,30 @@ function parentScreen() {
       <li><b>Parfois trop sévère</b> : voix d'enfant, bruit, micro loin, connexion lente.</li></ul>
       <p>Utilisez le score comme un indicateur, et votre oreille comme juge final.</p></div>
     <div class="foot"><a href="#/">◀ Retour</a></div></div>`;
+  // Résumé : ce qui est activé d'un côté, ce qui ne l'est pas de l'autre.
+  const paintFeat = () => {
+    const el = document.getElementById("p-feat"); if (!el) return;
+    const F = [
+      [S.canRecognize, "Reconnaissance vocale (micro)", "indisponible sur ce navigateur : utilisez l'APK ou Chrome sur Android"],
+      [S.isNative, "Écoute améliorée Android (garde ce qui a été entendu, attend les hésitations)", "seulement dans l'APK"],
+      [true, "Comparaison tolérante (homophones, petites fautes d'orthographe du moteur, pièges toujours refusés)", ""],
+      [S.getAsrLang() === "en-US", "Moteur américain (en-US), plus tolérant", "moteur britannique (en-GB) choisi ci-dessous"],
+      [PH.enabled(), "Mode expert : analyse son par son", "à activer plus bas"],
+      [PH.baseline() > 0, "Calibrage sur la voix de " + DB.playerName(), "pas encore fait (mode expert)"],
+      [!S.canRecognize && !PH.enabled(), "Le parent juge avec 👍 / 🔁", "inutile : l'app vérifie elle-même"]
+    ];
+    const on = F.filter(f => f[0]), off = F.filter(f => !f[0]);
+    el.innerHTML = `<h4 class="on">✅ Activé (${on.length})</h4><ul>${on.map(f => `<li>${esc(f[1])}</li>`).join("")}</ul>
+      <h4 class="off">⛔ Désactivé (${off.length})</h4><ul>${off.map(f => `<li>${esc(f[1])}${f[2] ? ` <span class="hint">· ${esc(f[2])}</span>` : ""}</li>`).join("")}</ul>`;
+  };
+  paintFeat();
   const stEl = document.getElementById("p-expert-state");
   const paint = st => { stEl.textContent = !PH.enabled() ? "Désactivé : l'app utilise la reconnaissance vocale de Chrome." :
     st.status === "ready" ? "✅ Modèle prêt. Les boutons 🔬 utilisent l'analyse des sons." :
     st.status === "loading" ? `⏳ Téléchargement / chargement du modèle : ${st.progress} %` :
     st.status === "error" ? "❌ Erreur : " + st.error : "…"; };
   paint(PH.state); const off = PH.onState(st => document.body.contains(stEl) ? paint(st) : off());
-  document.getElementById("p-expert").onchange = e => { PH.setEnabled(e.target.checked); paint(PH.state); document.getElementById("p-accent").value = S.getAccent(); };
+  document.getElementById("p-expert").onchange = e => { PH.setEnabled(e.target.checked); paint(PH.state); paintFeat(); document.getElementById("p-accent").value = S.getAccent(); };
   const lvl = document.getElementById("p-level"); lvl.value = PH.level(); lvl.onchange = () => PH.setLevel(lvl.value);
   document.getElementById("p-calib").onclick = async () => {
     const box = document.getElementById("p-calib-box");
@@ -1123,7 +1141,7 @@ function parentScreen() {
       } catch (e) { box.textContent = "Erreur micro : " + (e.message || e); return; }
     }
     const b = PH.setBaselineFrom(res);
-    document.getElementById("p-base").textContent = Math.round(b * 100) + " %";
+    document.getElementById("p-base").textContent = Math.round(b * 100) + " %"; paintFeat();
     box.innerHTML = `<p>✅ Calibrage terminé (${res.filter(Boolean).length}/8 mots entendus). Marge retenue : ${Math.round(b * 100)} %.</p>`;
   };
   const vstat = async day => {
@@ -1156,7 +1174,7 @@ function parentScreen() {
   };
   const lt = document.getElementById("p-lt"); lt.value = libreTubePkg(); lt.onchange = () => localStorage.setItem("e4k_lt_pkg", lt.value);
   const acc = document.getElementById("p-accent"); acc.value = S.getAccent(); acc.onchange = () => S.setAccent(acc.value);
-  const asr = document.getElementById("p-asr"); asr.value = S.getAsrLang(); asr.onchange = () => S.setAsrLang(asr.value);
+  const asr = document.getElementById("p-asr"); asr.value = S.getAsrLang(); asr.onchange = () => { S.setAsrLang(asr.value); paintFeat(); };
   const blobToUrl = b => new Promise(r => { const fr = new FileReader(); fr.onload = () => r(fr.result); fr.readAsDataURL(b); });
   document.getElementById("p-titlesave").onclick = async () => {
     const t = document.getElementById("p-title").value.trim();

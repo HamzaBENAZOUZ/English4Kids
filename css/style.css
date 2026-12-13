@@ -132,6 +132,12 @@ label { display: block; color: var(--muted); }
 .parent h2 { font-family: var(--font-title); color: var(--line); }
 .parent code { word-break: break-all; color: var(--cool); }
 .parent .scores { font-size: .75em; display: block; overflow-x: auto; }
+.parent #p-feat h4 { margin: 8px 0 4px; }
+.parent #p-feat h4.on { color: #6ee7a0; }
+.parent #p-feat h4.off { color: #ff8a8a; }
+.parent #p-feat h4.off + ul { opacity: .8; }
+.parent #p-feat ul { margin: 0 0 6px; padding-left: 20px; }
+.parent #p-feat li { margin: 3px 0; }
 
 /* ---------- Effets ---------- */
 .flash { position: fixed; left: 50%; top: 38%; z-index: 50; transform: translate(-50%, -50%); pointer-events: none; text-align: center; animation: pop 1.1s forwards; }
