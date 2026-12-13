@@ -6,6 +6,12 @@ import android.content.Intent;
 import android.database.Cursor;
 import android.net.Uri;
 import android.os.Build;
+import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
+import android.speech.RecognitionListener;
+import android.speech.RecognizerIntent;
+import android.speech.SpeechRecognizer;
 import android.provider.OpenableColumns;
 import android.provider.Settings;
 import androidx.core.content.FileProvider;
@@ -29,7 +35,9 @@ import java.util.ArrayList;
  * Pont natif d'English Fighter :
  *  - openLibreTube : ouvre une vidéo YouTube dans LibreTube (pour la télécharger hors ligne) ;
  *  - getShared / clearShared : fichiers reçus via le menu Partager d'Android
- *    (LibreTube « Send to English Fighter » : vidéo + sous-titres).
+ *    (LibreTube « Send to English Fighter » : vidéo + sous-titres) ;
+ *  - listen : reconnaissance vocale tolérante pour une voix d'enfant (garde les résultats partiels
+ *    si Android répond « No match », laisse plus de temps avant et après la parole).
  */
 @CapacitorPlugin(name = "EnglishFighter")
 public class EnglishFighterPlugin extends Plugin {
@@ -231,5 +239,87 @@ public class EnglishFighterPlugin extends Plugin {
                 call.resolve();
             } catch (Exception e) { call.reject(String.valueOf(e.getMessage())); }
         }).start();
+    }
+
+    // ---- Reconnaissance vocale « tolérante » ----
+    // Le plugin communautaire rejette tout dès qu'Android répond ERROR_NO_MATCH / SPEECH_TIMEOUT, même si des
+    // résultats partiels corrects ont été entendus, et coupe très vite après un silence (les enfants hésitent).
+    // Ici on garde les partiels, on demande 5 hypothèses avec leur confiance et on laisse plus de silence.
+    private SpeechRecognizer recognizer;
+    private final Handler main = new Handler(Looper.getMainLooper());
+
+    @PluginMethod
+    public void listen(PluginCall call) {
+        final String lang = call.getString("language", "en-US");
+        final int maxResults = call.getInt("maxResults", 5);
+        final int timeoutMs = call.getInt("timeoutMs", 10000);
+        main.post(() -> {
+            if (!SpeechRecognizer.isRecognitionAvailable(getContext())) { call.reject("unsupported"); return; }
+            if (recognizer != null) { try { recognizer.destroy(); } catch (Exception ignored) {} }
+            recognizer = SpeechRecognizer.createSpeechRecognizer(getContext());
+            final SpeechRecognizer rec = recognizer;
+            final ArrayList<String> partials = new ArrayList<>();
+            final boolean[] done = { false };
+            final Runnable stopper = () -> { if (!done[0]) { try { rec.stopListening(); } catch (Exception ignored) {} } };
+            final Runnable killer = () -> finishListen(call, rec, done, null, null, partials, "timeout");
+            Intent intent = new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH);
+            intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM);
+            intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE, lang);
+            intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, lang);
+            intent.putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, maxResults);
+            intent.putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true);
+            intent.putExtra(RecognizerIntent.EXTRA_CALLING_PACKAGE, getContext().getPackageName());
+            intent.putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 1500L);
+            intent.putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, 1200L);
+            intent.putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_MINIMUM_LENGTH_MILLIS, 800L);
+            if (Build.VERSION.SDK_INT >= 33) intent.putExtra(RecognizerIntent.EXTRA_MASK_OFFENSIVE_WORDS, false);
+            rec.setRecognitionListener(new RecognitionListener() {
+                @Override public void onReadyForSpeech(Bundle b) {}
+                @Override public void onBeginningOfSpeech() {}
+                @Override public void onRmsChanged(float v) {}
+                @Override public void onBufferReceived(byte[] b) {}
+                @Override public void onEndOfSpeech() {}
+                @Override public void onEvent(int t, Bundle b) {}
+                @Override public void onPartialResults(Bundle b) {
+                    ArrayList<String> m = b.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION);
+                    if (m != null) for (String x : m) if (x != null && !x.trim().isEmpty() && !partials.contains(x.trim())) partials.add(x.trim());
+                }
+                @Override public void onResults(Bundle b) {
+                    finishListen(call, rec, done, b.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION),
+                        b.getFloatArray(SpeechRecognizer.CONFIDENCE_SCORES), partials, null);
+                }
+                @Override public void onError(int err) {
+                    String e = err == SpeechRecognizer.ERROR_NO_MATCH ? "no-match"
+                        : err == SpeechRecognizer.ERROR_SPEECH_TIMEOUT ? "no-speech"
+                        : err == SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS ? "not-allowed"
+                        : (err == SpeechRecognizer.ERROR_NETWORK || err == SpeechRecognizer.ERROR_NETWORK_TIMEOUT || err == SpeechRecognizer.ERROR_SERVER) ? "network"
+                        : "error-" + err;
+                    finishListen(call, rec, done, null, null, partials, e);
+                }
+            });
+            try { rec.startListening(intent); } catch (Exception ex) { finishListen(call, rec, done, null, null, partials, String.valueOf(ex.getMessage())); return; }
+            main.postDelayed(stopper, timeoutMs);
+            main.postDelayed(killer, timeoutMs + 2500);
+        });
+    }
+
+    private void finishListen(PluginCall call, SpeechRecognizer rec, boolean[] done, ArrayList<String> matches, float[] conf, ArrayList<String> partials, String error) {
+        if (done[0]) return;
+        done[0] = true;
+        main.removeCallbacksAndMessages(null);
+        JSArray m = new JSArray(), c = new JSArray(), p = new JSArray();
+        if (matches != null) for (String x : matches) if (x != null && !x.trim().isEmpty()) m.put(x.trim());
+        if (conf != null) for (float f : conf) { try { c.put((double) f); } catch (Exception ignored) {} }
+        for (String x : partials) p.put(x);
+        JSObject r = new JSObject();
+        r.put("matches", m); r.put("confidence", c); r.put("partials", p);
+        if (error != null) r.put("error", error);
+        call.resolve(r);
+        main.post(() -> { try { rec.destroy(); } catch (Exception ignored) {} if (recognizer == rec) recognizer = null; });
+    }
+
+    @PluginMethod
+    public void stopListen(PluginCall call) {
+        main.post(() -> { if (recognizer != null) { try { recognizer.stopListening(); } catch (Exception ignored) {} } call.resolve(); });
     }
 }
