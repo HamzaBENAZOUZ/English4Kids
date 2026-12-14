@@ -2,20 +2,24 @@
 
 Pour un enfant francophone de 11 ans (niveau A1 vers A2). Objectifs : prononciation, compréhension orale, compréhension écrite. Tout se fait dans l'app, en anglais, avec une aide en français cachée derrière le bouton 🇫🇷 Help.
 
-## Déroulé de chaque séance (120 min)
+## Déroulé de chaque séance (≈ 2 h 10 avec la pause)
 
 | Round | Durée | Contenu |
 |---|---|---|
-| 1. 🔁 Warm-up | 10 min | Échauffement : révision du jour précédent |
-| 2. 👂 Sound Battle | 20 min | Le son du jour : écouter, distinguer les paires, répéter |
-| 3. 🗣️ Speak Attack | 20 min | Phrases à dire : l'app écoute et vérifie |
-| 4. 🧃 Break time | 10 min | Pause (bouger, boire, pas d'écran) |
-| 5. 🎧 Listening Round | 20 min | Compréhension orale : histoire audio + questions |
-| 6. 📖 Reading Round | 20 min | Compréhension écrite : texte + vocabulaire + questions |
-| 7. 🎤 Boss Challenge | 15 min | Défi oral avec un parent + virelangue + enregistrement |
-| 8. ⭐ Results | 5 min | Bilan : étoiles du jour et 3 mots retenus |
+| 1. 🔁 Warm-up | 5 min | Échauffement : révision du jour précédent |
+| 2. 👂 Sound Battle | 15 min | Le son du jour : écouter, distinguer les paires, répéter |
+| 3. 🗣️ Speak Attack | 10 min | Phrases à dire : l'app écoute et vérifie |
+| 4. 📜 Arcade Story | 15 min | Histoire dans le monde d'English Fighter (le joueur contre le boss du jour), lue à voix haute dès l'ouverture, phrase surlignée ; mots clés, 4 questions, relecture à voix haute avec 🎙️ |
+| 5. 🧩 Fill the Gaps | 15 min | Textes à trous : 6 mots à retrouver dans l'histoire (choix) + 8 phrases du jour à compléter au clavier (indices, puis correction) |
+| 6. 🧃 Break time | 10 min | Pause (bouger, boire, pas d'écran) |
+| 7. 🎬 Story Video | 15 min | Vidéo du jour avec sous-titres anglais + questions |
+| 8. 🎧 Listening Round | 10 min | Compréhension orale : histoire audio + questions |
+| 9. 📖 Reading Round | 10 min | Compréhension écrite : texte + vocabulaire + questions + orthographe |
+| 10. 🔀 Word Puzzle | 10 min | Remettre les mots des 8 phrases du jour dans l'ordre + dictée de 4 phrases de l'histoire |
+| 11. 🎤 Boss Challenge | 10 min | Défi oral avec un parent + virelangue + enregistrement |
+| 12. ⭐ Results | 5 min | Bilan : étoiles du jour et 3 mots retenus |
 
-Conseils : même heure chaque jour ; pièce calme pour le micro ; le parent est présent au round 7 (défi oral) et pendant le premier quart d'heure du jour 1 pour montrer les boutons. Le boss du jour est K.O. quand le score du stage atteint 70 %.
+Conseils : même heure chaque jour ; pièce calme pour le micro ; le parent est présent au round 11 (défi oral) et pendant le premier quart d'heure du jour 1 pour montrer les boutons. Le boss du jour est K.O. quand le score du stage atteint 70 %.
 
 Règle d'or : on refait un mot rouge 2 ou 3 fois maximum, puis on passe. L'objectif est d'être compris, pas d'être parfait.
 
