@@ -39,7 +39,9 @@ async function pushFighter(slot, photoAction) {
 async function syncFighters() {
   if (!DB.playerKey()) return;
   if (!localStorage.getItem("e4k_fighters_synced")) {
+    const known = await DB.getFighters(); if (!known) return;
     for (const slot of SLOTS()) {
+      if (known.some(r => r.slot === slot)) continue; // la version de la base est prioritaire
       const c = customNames();
       if (c[slot] || c["emoji_" + slot] || PHOTOS[slot]) await pushFighter(slot, PHOTOS[slot] ? "set" : null);
     }
