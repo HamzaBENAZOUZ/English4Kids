@@ -32,8 +32,8 @@ export function captureKeyFromUrl() {
   }
   return playerKey();
 }
-// Récompenses, mots appris et essais non envoyés n'existent que sur l'appareil : chaque joueur a les siens.
-const OWN = ["e4k_coins", "e4k_trophies", LS.queue, ...[1, 2, 3, 4, 5, 6, 7, 8].map(n => "e4k_learned_" + n)];
+// Récompenses, mots appris et essais non envoyés sont gardés sur l'appareil, séparément pour chaque joueur.
+const OWN = ["e4k_coins", "e4k_coins_dev", "e4k_trophies", LS.queue, ...[1, 2, 3, 4, 5, 6, 7, 8].map(n => "e4k_learned_" + n)];
 function stashOwn(k) {
   const bag = {};
   for (const id of OWN) { const v = localStorage.getItem(id); if (v !== null) { bag[id] = v; localStorage.removeItem(id); } }
@@ -105,10 +105,52 @@ export async function syncDown() {
       if (!(id in p) || r.best_score > p[id]) p[id] = r.best_score;
     }
     saveProgress(p);
+    await syncRewards();
     return true;
   } catch (e) { return false; }
 }
 window.addEventListener("online", flush);
+
+// ---- Pièces et trophées sauvegardés dans la base (table fighter_rewards).
+// Chaque appareil envoie le total qu'il a gagné lui-même : le renvoyer ne compte jamais deux fois. La base additionne les appareils.
+function deviceId() {
+  let d = localStorage.getItem("e4k_device");
+  if (!d) {
+    const h = [...crypto.getRandomValues(new Uint8Array(16))].map(b => b.toString(16).padStart(2, "0")).join("");
+    d = `${h.slice(0, 8)}-${h.slice(8, 12)}-4${h.slice(13, 16)}-8${h.slice(17, 20)}-${h.slice(20)}`;
+    localStorage.setItem("e4k_device", d);
+  }
+  return d;
+}
+export const coins = () => +localStorage.getItem("e4k_coins") || 0;
+export const trophies = () => { try { return JSON.parse(localStorage.getItem("e4k_trophies")) || []; } catch { return []; } };
+// Avant la première synchronisation, toutes les pièces affichées viennent de cet appareil.
+const earnedHere = () => +(localStorage.getItem("e4k_coins_dev") ?? coins());
+let rewardsTimer = null;
+function rewardsLater() { clearTimeout(rewardsTimer); rewardsTimer = setTimeout(syncRewards, 2000); }
+export function earnCoins(n) {
+  localStorage.setItem("e4k_coins_dev", earnedHere() + n);
+  localStorage.setItem("e4k_coins", coins() + n);
+  rewardsLater();
+}
+export function earnTrophy(key) {
+  const t = trophies(); if (t.includes(key)) return false;
+  t.push(key); localStorage.setItem("e4k_trophies", JSON.stringify(t));
+  rewardsLater(); return true;
+}
+export async function syncRewards() {
+  const k = playerKey(); if (!k) return false;
+  const sent = earnedHere();
+  localStorage.setItem("e4k_coins_dev", sent);
+  try {
+    const rows = await rpc("fighter_sync_rewards", { p_key: k, p_device: deviceId(), p_coins: sent, p_trophies: trophies() });
+    if (!rows || !rows[0] || playerKey() !== k) return false;
+    localStorage.setItem("e4k_coins", +rows[0].coins + earnedHere() - sent); // + pièces gagnées pendant l'envoi
+    localStorage.setItem("e4k_trophies", JSON.stringify([...new Set([...rows[0].trophies, ...trophies()])]));
+    return true;
+  } catch (e) { return false; }
+}
+window.addEventListener("online", syncRewards);
 
 // ---- Vidéos YouTube du round d'écoute (liens saisis par le parent, stockés dans la base)
 export function videos() { try { return JSON.parse(localStorage.getItem("e4k_videos")) || {}; } catch { return {}; } }
@@ -162,7 +204,7 @@ export async function accountName() {
   catch { return localStorage.getItem("e4k_account"); }
 }
 export function logout() {
-  if (playerKey()) stashOwn(playerKey());
+  if (playerKey()) { syncRewards(); stashOwn(playerKey()); }
   ["e4k_player_key","e4k_player_name","e4k_progress","e4k_queue","e4k_friends","e4k_names","e4k_fighters_synced","e4k_account"].forEach(k => localStorage.removeItem(k));
 }
 

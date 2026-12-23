@@ -9,7 +9,7 @@ import * as FX from "./fx.js";
 
 const $app = document.getElementById("app");
 // Version de l'app web : à changer en même temps que version.json à chaque mise en ligne.
-const WEB_VERSION = "2026.12.23-2";
+const WEB_VERSION = "2026.12.23-3";
 const APK_RELEASE_API = "https://api.github.com/repos/HamzaBENAZOUZ/English4Kids/releases/tags/apk-latest";
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const dayOf = n => DAYS[n - 1];
@@ -107,18 +107,17 @@ const KO_AT = 70;
 
 // ---------- Retour visuel et combo ----------
 let combo = 0;
-// ---- Pièces 🪙 et trophées : récompenses gardées sur l'appareil
-const coins = () => +localStorage.getItem("e4k_coins") || 0;
+// ---- Pièces 🪙 et trophées : récompenses gardées sur l'appareil et sauvegardées dans la base
+const coins = DB.coins;
 function addCoins(n, el) {
-  localStorage.setItem("e4k_coins", coins() + n);
+  DB.earnCoins(n);
   const r = el ? el.getBoundingClientRect() : { left: innerWidth / 2, top: innerHeight / 2, width: 0, height: 0 };
   FX.coinPop(r.left + r.width / 2, r.top, n);
   document.querySelectorAll(".coins-n").forEach(e => e.textContent = coins());
 }
-const trophies = () => { try { return JSON.parse(localStorage.getItem("e4k_trophies")) || []; } catch { return []; } };
+const trophies = DB.trophies;
 function addTrophy(key, title, sub) {
-  const t = trophies(); if (t.includes(key)) return false;
-  t.push(key); localStorage.setItem("e4k_trophies", JSON.stringify(t));
+  if (!DB.earnTrophy(key)) return false;
   FX.trophy(title, sub); addCoins(30); return true;
 }
 const PRAISE = ["AWESOME! 🤩", "SUPER! 💪", "BRILLIANT! 🌟", "WELL DONE! 👏", "AMAZING! 🔥", "YES! 🎯", "FANTASTIC! 🚀", "GREAT JOB! 🙌"];
