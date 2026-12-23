@@ -9,7 +9,7 @@ import * as FX from "./fx.js";
 
 const $app = document.getElementById("app");
 // Version de l'app web : à changer en même temps que version.json à chaque mise en ligne.
-const WEB_VERSION = "2026.12.14-1";
+const WEB_VERSION = "2026.12.23-1";
 const APK_RELEASE_API = "https://api.github.com/repos/HamzaBENAZOUZ/English4Kids/releases/tags/apk-latest";
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const dayOf = n => DAYS[n - 1];
@@ -39,7 +39,9 @@ async function pushFighter(slot, photoAction) {
 async function syncFighters() {
   if (!DB.playerKey()) return;
   if (!localStorage.getItem("e4k_fighters_synced")) {
+    const known = await DB.getFighters(); if (!known) return;
     for (const slot of SLOTS()) {
+      if (known.some(r => r.slot === slot)) continue; // la version de la base est prioritaire
       const c = customNames();
       if (c[slot] || c["emoji_" + slot] || PHOTOS[slot]) await pushFighter(slot, PHOTOS[slot] ? "set" : null);
     }

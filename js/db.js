@@ -26,15 +26,29 @@ export function captureKeyFromUrl() {
   const u = new URL(location.href);
   const k = u.searchParams.get("k");
   if (k && UUID_RE.test(k)) {
-    localStorage.setItem(LS.key, k.toLowerCase());
+    if (k.toLowerCase() !== playerKey()) setPlayerKey(k);
     u.searchParams.delete("k");
     history.replaceState(null, "", u.pathname + u.search + u.hash);
   }
   return playerKey();
 }
+// Récompenses, mots appris et essais non envoyés n'existent que sur l'appareil : chaque joueur a les siens.
+const OWN = ["e4k_coins", "e4k_trophies", LS.queue, ...[1, 2, 3, 4, 5, 6, 7, 8].map(n => "e4k_learned_" + n)];
+function stashOwn(k) {
+  const bag = {};
+  for (const id of OWN) { const v = localStorage.getItem(id); if (v !== null) { bag[id] = v; localStorage.removeItem(id); } }
+  if (Object.keys(bag).length) localStorage.setItem("e4k_bag_" + (k || "unknown"), JSON.stringify(bag));
+}
+function restoreOwn(k) {
+  try { Object.entries(JSON.parse(localStorage.getItem("e4k_bag_" + k)) || {}).forEach(([id, v]) => localStorage.setItem(id, v)); } catch {}
+  localStorage.removeItem("e4k_bag_" + k);
+}
+
 export function setPlayerKey(k) {
   if (!UUID_RE.test(k.trim())) return false;
-  localStorage.setItem(LS.key, k.trim().toLowerCase());
+  const old = playerKey(), next = k.trim().toLowerCase();
+  if (old !== next) { stashOwn(old); restoreOwn(next); }
+  localStorage.setItem(LS.key, next);
   localStorage.removeItem(LS.prog);
   return true;
 }
@@ -148,6 +162,7 @@ export async function accountName() {
   catch { return localStorage.getItem("e4k_account"); }
 }
 export function logout() {
+  if (playerKey()) stashOwn(playerKey());
   ["e4k_player_key","e4k_player_name","e4k_progress","e4k_queue","e4k_friends","e4k_names","e4k_fighters_synced","e4k_account"].forEach(k => localStorage.removeItem(k));
 }
 
