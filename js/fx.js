@@ -35,7 +35,7 @@ export function roundIntro(a, b) {
   d.innerHTML = `<span class="ri-a">${a}</span><span class="ri-b">${b}</span>`;
   document.body.appendChild(d);
   sfx("round");
-  d.onclick = () => d.remove();
+  // Ne bloque pas les touches : un appui sur 🎙️ pendant l'annonce du round doit compter.
   setTimeout(() => d.remove(), 1600);
 }
 

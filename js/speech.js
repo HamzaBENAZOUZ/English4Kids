@@ -68,9 +68,25 @@ let nativePerm = false;
 const EFP = isNative ? plug("EnglishFighter") : null;
 let efListen = true; // passe à false si l'APK installé n'a pas encore la méthode listen
 const uniq = a => [...new Set(a.map(x => String(x || "").trim()).filter(Boolean))];
-export function listen({ timeoutMs = 9000 } = {}) {
+// Si le micro échoue tout de suite (moins de 1,5 s, donc avant que l'enfant ait pu parler), on relance tout seul :
+// c'est ce qui obligeait à appuyer deux fois (Android répond « occupé » quand la voix de l'app vient de s'arrêter).
+export async function listen(opts = {}) {
+  for (let attempt = 0; ; attempt++) {
+    const t0 = Date.now();
+    let alts, err = null;
+    try { alts = await listenOnce(opts); } catch (e) { err = e; }
+    const quick = Date.now() - t0 < 1500;
+    const fatal = err && /not-allowed|unsupported|network/.test(String(err.message));
+    if ((alts && alts.length) || !quick || fatal || attempt >= 2) { if (err) throw err; return alts || []; }
+    await new Promise(r => setTimeout(r, 400));
+  }
+}
+const wait = ms => new Promise(r => setTimeout(r, ms));
+function listenOnce({ timeoutMs = 9000 } = {}) {
   if (isNative) return (async () => {
-    stopSpeaking();
+    // Laisse Android rendre le haut-parleur (voix de l'app, bip) avant d'ouvrir le micro.
+    await NTTS.stop().catch(() => {});
+    await wait(250);
     if (!nativePerm) {
       const p = await NSR.requestPermissions().catch(() => ({}));
       if (p && p.speechRecognition && p.speechRecognition !== "granted") throw new Error("not-allowed");

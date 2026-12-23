@@ -207,6 +207,18 @@ async function check(text, trap, isWord, out) {
 }
 
 // ---------- Composant : dire une phrase / un mot ----------
+// 4 essais au plus par mot ou phrase, puis on passe au suivant (le meilleur score est gardé).
+const MAX_TRIES = 4;
+function triesLeft(card, btn, tries, score) {
+  let tag = card.querySelector(".tries");
+  if (!tag) { tag = document.createElement("span"); tag.className = "tries"; btn.after(tag); }
+  if (tries < MAX_TRIES && score < 100) { tag.textContent = ` ${tries}/${MAX_TRIES}`; return; }
+  btn.disabled = true; btn.classList.add("used");
+  tag.textContent = score >= 100 && tries < MAX_TRIES ? " ✔" : ` ${MAX_TRIES}/${MAX_TRIES} ✔ Next!`;
+  const all = [...document.querySelectorAll(".card.speak, .sent")];
+  const next = all.slice(all.indexOf(card) + 1).find(c => { const m = c.querySelector(".mic, .sread"); return m && !m.disabled; });
+  if (next) setTimeout(() => next.scrollIntoView({ block: "center", behavior: "smooth" }), 900);
+}
 function speakCard({ text, day, activity, item, trap = null, small = false, showFr = "" }) {
   const id = "c" + Math.random().toString(36).slice(2);
   const b = DB.best(day, activity, item);
@@ -238,12 +250,16 @@ function bindSpeakCards(root) {
       if (detail) card.querySelectorAll(".w").forEach((w, i) => { w.className = "w " + (detail[i]?.ok ? "ok" : "bad"); });
     };
     const mic = card.querySelector(".mic");
+    let tries = 0;
     if (mic) mic.onclick = async () => {
-      if (mic.classList.contains("rec")) return;
+      if (mic.classList.contains("rec") || tries >= MAX_TRIES) return;
       mic.classList.add("rec");
       const r = await check(text, trap || null, isWord, out);
       mic.classList.remove("rec");
-      if (r) done(r.score, r.heard, r.words);
+      if (!r) return; // rien entendu : l'essai ne compte pas
+      tries++;
+      done(r.score, r.heard, r.words);
+      triesLeft(card, mic, tries, r.score);
     };
     const ok = card.querySelector(".ok"), ko = card.querySelector(".ko");
     if (ok) { ok.onclick = () => { out.textContent = "Parent says: good!"; done(100, "parent"); }; ko.onclick = () => { out.textContent = "Parent says: try again"; done(40, "parent"); }; }
@@ -1096,14 +1112,18 @@ function actScreen(n, id) {
   root.querySelectorAll(".ssay").forEach(b => b.onclick = () => S.speak(b.parentElement.querySelector(".stxt").textContent));
   root.querySelectorAll(".stxt").forEach(t => t.onclick = () => S.speak(t.textContent));
   root.querySelectorAll(".sread").forEach(b => b.onclick = async () => {
-    if (b.classList.contains("rec")) return;
+    if (b.classList.contains("rec") || b.disabled) return;
     const res = b.parentElement.querySelector(".sres");
     let box = b.parentElement.nextElementSibling;
     if (!box || !box.classList.contains("heard")) { box = document.createElement("div"); box.className = "heard"; b.parentElement.after(box); }
     b.classList.add("rec");
     const r = await check(b.dataset.s, null, false, box);
     b.classList.remove("rec");
-    if (r) { res.textContent = ` ${starStr(S.stars(r.score))}`; DB.record(n, "readaloud", b.dataset.s, r.score, r.heard); hit(r.score); }
+    if (r) {
+      b.tries = (b.tries || 0) + 1; b.best = Math.max(b.best || 0, r.score);
+      res.textContent = ` ${starStr(S.stars(b.best))}`; DB.record(n, "readaloud", b.dataset.s, r.score, r.heard); hit(r.score);
+      triesLeft(b.parentElement, b, b.tries, r.score);
+    }
   });
   // Ear battle
   root.querySelectorAll(".card.ear").forEach(c => {
