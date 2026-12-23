@@ -9,7 +9,7 @@ import * as FX from "./fx.js";
 
 const $app = document.getElementById("app");
 // Version de l'app web : à changer en même temps que version.json à chaque mise en ligne.
-const WEB_VERSION = "2026.12.23-1";
+const WEB_VERSION = "2026.12.23-2";
 const APK_RELEASE_API = "https://api.github.com/repos/HamzaBENAZOUZ/English4Kids/releases/tags/apk-latest";
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const dayOf = n => DAYS[n - 1];
@@ -209,6 +209,18 @@ async function check(text, trap, isWord, out) {
 }
 
 // ---------- Composant : dire une phrase / un mot ----------
+// 4 essais au plus par mot ou phrase, puis on passe au suivant (le meilleur score est gardé).
+const MAX_TRIES = 4;
+function triesLeft(card, btn, tries, score) {
+  let tag = card.querySelector(".tries");
+  if (!tag) { tag = document.createElement("span"); tag.className = "tries"; btn.after(tag); }
+  if (tries < MAX_TRIES && score < 100) { tag.textContent = ` ${tries}/${MAX_TRIES}`; return; }
+  btn.disabled = true; btn.classList.add("used");
+  tag.textContent = score >= 100 && tries < MAX_TRIES ? " ✔" : ` ${MAX_TRIES}/${MAX_TRIES} ✔ Next!`;
+  const all = [...document.querySelectorAll(".card.speak, .sent")];
+  const next = all.slice(all.indexOf(card) + 1).find(c => { const m = c.querySelector(".mic, .sread"); return m && !m.disabled; });
+  if (next) setTimeout(() => next.scrollIntoView({ block: "center", behavior: "smooth" }), 900);
+}
 function speakCard({ text, day, activity, item, trap = null, small = false, showFr = "" }) {
   const id = "c" + Math.random().toString(36).slice(2);
   const b = DB.best(day, activity, item);
@@ -240,12 +252,16 @@ function bindSpeakCards(root) {
       if (detail) card.querySelectorAll(".w").forEach((w, i) => { w.className = "w " + (detail[i]?.ok ? "ok" : "bad"); });
     };
     const mic = card.querySelector(".mic");
+    let tries = 0;
     if (mic) mic.onclick = async () => {
-      if (mic.classList.contains("rec")) return;
+      if (mic.classList.contains("rec") || tries >= MAX_TRIES) return;
       mic.classList.add("rec");
       const r = await check(text, trap || null, isWord, out);
       mic.classList.remove("rec");
-      if (r) done(r.score, r.heard, r.words);
+      if (!r) return; // rien entendu : l'essai ne compte pas
+      tries++;
+      done(r.score, r.heard, r.words);
+      triesLeft(card, mic, tries, r.score);
     };
     const ok = card.querySelector(".ok"), ko = card.querySelector(".ko");
     if (ok) { ok.onclick = () => { out.textContent = "Parent says: good!"; done(100, "parent"); }; ko.onclick = () => { out.textContent = "Parent says: try again"; done(40, "parent"); }; }
@@ -1098,14 +1114,18 @@ function actScreen(n, id) {
   root.querySelectorAll(".ssay").forEach(b => b.onclick = () => S.speak(b.parentElement.querySelector(".stxt").textContent));
   root.querySelectorAll(".stxt").forEach(t => t.onclick = () => S.speak(t.textContent));
   root.querySelectorAll(".sread").forEach(b => b.onclick = async () => {
-    if (b.classList.contains("rec")) return;
+    if (b.classList.contains("rec") || b.disabled) return;
     const res = b.parentElement.querySelector(".sres");
     let box = b.parentElement.nextElementSibling;
     if (!box || !box.classList.contains("heard")) { box = document.createElement("div"); box.className = "heard"; b.parentElement.after(box); }
     b.classList.add("rec");
     const r = await check(b.dataset.s, null, false, box);
     b.classList.remove("rec");
-    if (r) { res.textContent = ` ${starStr(S.stars(r.score))}`; DB.record(n, "readaloud", b.dataset.s, r.score, r.heard); hit(r.score); }
+    if (r) {
+      b.tries = (b.tries || 0) + 1; b.best = Math.max(b.best || 0, r.score);
+      res.textContent = ` ${starStr(S.stars(b.best))}`; DB.record(n, "readaloud", b.dataset.s, r.score, r.heard); hit(r.score);
+      triesLeft(b.parentElement, b, b.tries, r.score);
+    }
   });
   // Ear battle
   root.querySelectorAll(".card.ear").forEach(c => {
@@ -1326,8 +1346,11 @@ function parentScreen() {
         ${PHOTOS.logo ? `<button class="mini" id="p-logodel">🗑 Logo d'origine</button>` : ""}</div>
       <button class="btn" id="p-titlesave">💾 Enregistrer le nom</button> <span id="p-titleres"></span>
       <p class="hint">Enregistrés dans la base : tu les retrouves sur tous tes appareils. L'icône sur l'écran d'accueil du téléphone reste celle de l'APK.</p></div>
+    <div class="card"><h3>🎙️ Reconnaissance vocale : état</h3><div id="p-feat"></div></div>
     <div class="card"><h3>Voix et micro</h3><p><a class="btn" href="#/voice">🗣️ Choisir la voix et la vitesse</a></p>
       <label>Accent <select id="p-accent"><option value="en-GB">Britannique (en-GB)</option><option value="en-US">Américain (en-US)</option></select></label>
+      <label>Langue de la reconnaissance vocale <select id="p-asr"><option value="en-US">Américain (en-US) : plus tolérant, conseillé</option><option value="en-GB">Britannique (en-GB)</option></select></label>
+      <p class="hint">Indépendant de l'accent de la voix. Le moteur américain reconnaît mieux les accents d'enfants francophones.</p>
       <p>Reconnaissance vocale : ${S.canRecognize ? "✅ disponible" : "❌ indisponible sur ce navigateur (utilisez Chrome sur Android). Le parent jugera avec 👍/🔁."}</p>
       <button class="btn" id="p-test">🎙️ Tester le micro</button> <span id="p-testres"></span></div>
     <div class="card"><h3>🔬 Mode expert : analyse son par son (open source)</h3>
@@ -1351,13 +1374,30 @@ function parentScreen() {
       <li><b>Parfois trop sévère</b> : voix d'enfant, bruit, micro loin, connexion lente.</li></ul>
       <p>Utilisez le score comme un indicateur, et votre oreille comme juge final.</p></div>
     <div class="foot"><a href="#/">◀ Retour</a></div></div>`;
+  // Résumé : ce qui est activé d'un côté, ce qui ne l'est pas de l'autre.
+  const paintFeat = () => {
+    const el = document.getElementById("p-feat"); if (!el) return;
+    const F = [
+      [S.canRecognize, "Reconnaissance vocale (micro)", "indisponible sur ce navigateur : utilisez l'APK ou Chrome sur Android"],
+      [S.isNative, "Écoute améliorée Android (garde ce qui a été entendu, attend les hésitations)", "seulement dans l'APK"],
+      [true, "Comparaison tolérante (homophones, petites fautes d'orthographe du moteur, pièges toujours refusés)", ""],
+      [S.getAsrLang() === "en-US", "Moteur américain (en-US), plus tolérant", "moteur britannique (en-GB) choisi ci-dessous"],
+      [PH.enabled(), "Mode expert : analyse son par son", "à activer plus bas"],
+      [PH.baseline() > 0, "Calibrage sur la voix de " + DB.playerName(), "pas encore fait (mode expert)"],
+      [!S.canRecognize && !PH.enabled(), "Le parent juge avec 👍 / 🔁", "inutile : l'app vérifie elle-même"]
+    ];
+    const on = F.filter(f => f[0]), off = F.filter(f => !f[0]);
+    el.innerHTML = `<h4 class="on">✅ Activé (${on.length})</h4><ul>${on.map(f => `<li>${esc(f[1])}</li>`).join("")}</ul>
+      <h4 class="off">⛔ Désactivé (${off.length})</h4><ul>${off.map(f => `<li>${esc(f[1])}${f[2] ? ` <span class="hint">· ${esc(f[2])}</span>` : ""}</li>`).join("")}</ul>`;
+  };
+  paintFeat();
   const stEl = document.getElementById("p-expert-state");
   const paint = st => { stEl.textContent = !PH.enabled() ? "Désactivé : l'app utilise la reconnaissance vocale de Chrome." :
     st.status === "ready" ? "✅ Modèle prêt. Les boutons 🔬 utilisent l'analyse des sons." :
     st.status === "loading" ? `⏳ Téléchargement / chargement du modèle : ${st.progress} %` :
     st.status === "error" ? "❌ Erreur : " + st.error : "…"; };
   paint(PH.state); const off = PH.onState(st => document.body.contains(stEl) ? paint(st) : off());
-  document.getElementById("p-expert").onchange = e => { PH.setEnabled(e.target.checked); paint(PH.state); document.getElementById("p-accent").value = S.getAccent(); };
+  document.getElementById("p-expert").onchange = e => { PH.setEnabled(e.target.checked); paint(PH.state); paintFeat(); document.getElementById("p-accent").value = S.getAccent(); };
   const lvl = document.getElementById("p-level"); lvl.value = PH.level(); lvl.onchange = () => PH.setLevel(lvl.value);
   document.getElementById("p-calib").onclick = async () => {
     const box = document.getElementById("p-calib-box");
@@ -1376,7 +1416,7 @@ function parentScreen() {
       } catch (e) { box.textContent = "Erreur micro : " + (e.message || e); return; }
     }
     const b = PH.setBaselineFrom(res);
-    document.getElementById("p-base").textContent = Math.round(b * 100) + " %";
+    document.getElementById("p-base").textContent = Math.round(b * 100) + " %"; paintFeat();
     box.innerHTML = `<p>✅ Calibrage terminé (${res.filter(Boolean).length}/8 mots entendus). Marge retenue : ${Math.round(b * 100)} %.</p>`;
   };
   const vstat = async day => {
@@ -1409,6 +1449,7 @@ function parentScreen() {
   };
   const lt = document.getElementById("p-lt"); lt.value = libreTubePkg(); lt.onchange = () => localStorage.setItem("e4k_lt_pkg", lt.value);
   const acc = document.getElementById("p-accent"); acc.value = S.getAccent(); acc.onchange = () => S.setAccent(acc.value);
+  const asr = document.getElementById("p-asr"); asr.value = S.getAsrLang(); asr.onchange = () => { S.setAsrLang(asr.value); paintFeat(); };
   const blobToUrl = b => new Promise(r => { const fr = new FileReader(); fr.onload = () => r(fr.result); fr.readAsDataURL(b); });
   document.getElementById("p-titlesave").onclick = async () => {
     const t = document.getElementById("p-title").value.trim();
@@ -1444,7 +1485,7 @@ function parentScreen() {
   document.getElementById("p-sync").onclick = async () => { await DB.flush(); const ok = await DB.syncDown(); FX.flash(ok ? "SYNC OK" : "OFFLINE", ok ? "good" : "bad"); parentScreen(); };
   document.getElementById("p-test").onclick = async () => {
     const r = document.getElementById("p-testres"); r.textContent = "Dites « hello »…";
-    try { const a = await S.listen(); r.textContent = a.length ? "Entendu : " + a[0] : "Rien entendu."; } catch (e) { r.textContent = "Erreur : " + e.message; }
+    try { const a = await S.listen(); r.textContent = a.length ? "Entendu : " + a.slice(0, 3).join(" / ") : "Rien entendu."; } catch (e) { r.textContent = "Erreur : " + e.message; }
   };
 }
 
