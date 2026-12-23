@@ -388,16 +388,19 @@ export const DAYS = [
   }
 ];
 
-// Planning d'une séance de 2 heures (120 min). Chaque bloc ouvre une activité de l'app.
+// Planning d'une séance d'environ 2 heures (130 min avec la pause). Chaque bloc ouvre une activité de l'app.
 export const PLAN = [
-  { id: "warmup", min: 10, icon: "🔁", en: "Warm-up", fr: "Échauffement : révision du jour précédent", act: "review" },
-  { id: "sound", min: 20, icon: "👂", en: "Sound Battle", fr: "Le son du jour : écouter, distinguer les paires, répéter", act: "sound" },
-  { id: "speak", min: 15, icon: "🗣️", en: "Speak Attack", fr: "Phrases à dire : l'app écoute et vérifie", act: "speak" },
+  { id: "warmup", min: 5, icon: "🔁", en: "Warm-up", fr: "Échauffement : révision du jour précédent", act: "review" },
+  { id: "sound", min: 15, icon: "👂", en: "Sound Battle", fr: "Le son du jour : écouter, distinguer les paires, répéter", act: "sound" },
+  { id: "speak", min: 10, icon: "🗣️", en: "Speak Attack", fr: "Phrases à dire : l'app écoute et vérifie", act: "speak" },
+  { id: "arcade", min: 15, icon: "📜", en: "Arcade Story", fr: "Histoire du monde d'English Fighter, lue à voix haute dès l'ouverture + questions + lecture à voix haute", act: "story" },
+  { id: "gaps", min: 15, icon: "🧩", en: "Fill the Gaps", fr: "Textes à trous : retrouver les mots manquants de l'histoire et des phrases du jour", act: "gaps" },
   { id: "break", min: 10, icon: "🧃", en: "Break time", fr: "Pause (bouger, boire, pas d'écran)", act: null },
   { id: "video", min: 15, icon: "🎬", en: "Story Video", fr: "Vidéo du jour avec sous-titres anglais + questions", act: "story" },
-  { id: "listen", min: 15, icon: "🎧", en: "Listening Round", fr: "Compréhension orale : histoire audio + questions", act: "listen" },
-  { id: "read", min: 15, icon: "📖", en: "Reading Round", fr: "Compréhension écrite : texte + vocabulaire + questions", act: "read" },
-  { id: "challenge", min: 15, icon: "🎤", en: "Boss Challenge", fr: "Défi oral avec un parent + virelangue + enregistrement", act: "challenge" },
+  { id: "listen", min: 10, icon: "🎧", en: "Listening Round", fr: "Compréhension orale : histoire audio + questions", act: "listen" },
+  { id: "read", min: 10, icon: "📖", en: "Reading Round", fr: "Compréhension écrite : texte + vocabulaire + questions + orthographe", act: "read" },
+  { id: "order", min: 10, icon: "🔀", en: "Word Puzzle", fr: "Remettre les mots dans l'ordre + dictée", act: "order" },
+  { id: "challenge", min: 10, icon: "🎤", en: "Boss Challenge", fr: "Défi oral avec un parent + virelangue + enregistrement", act: "challenge" },
   { id: "wrapup", min: 5, icon: "⭐", en: "Results", fr: "Bilan : étoiles du jour et 3 mots retenus", act: "summary" }
 ];
 

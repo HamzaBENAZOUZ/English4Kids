@@ -1,4 +1,5 @@
 import { DAYS, PLAN, personalize, NAMES } from "./content.js";
+import { ARCADE } from "./arcade.js";
 import { STORIES } from "./stories.js";
 import { emojiFor, qEmoji } from "./emoji.js";
 import * as PH from "./phoneme.js";
@@ -8,7 +9,7 @@ import * as FX from "./fx.js";
 
 const $app = document.getElementById("app");
 // Version de l'app web : à changer en même temps que version.json à chaque mise en ligne.
-const WEB_VERSION = "2026.12.13-2";
+const WEB_VERSION = "2026.12.23-1";
 const APK_RELEASE_API = "https://api.github.com/repos/HamzaBENAZOUZ/English4Kids/releases/tags/apk-latest";
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const dayOf = n => DAYS[n - 1];
@@ -79,7 +80,7 @@ function avatar(key, emoji) {
 const GROUPS = [
   { id: "word", label: "Sound training" }, { id: "ear", label: "Ear battle" }, { id: "pair", label: "Mouth battle" },
   { id: "speak", label: "Speak attack" }, { id: "listen", label: "Listening" }, { id: "read", label: "Reading" },
-  { id: "boss", label: "Boss challenge" }
+  { id: "story", label: "Arcade story" }, { id: "puzzle", label: "Gaps & puzzles" }, { id: "boss", label: "Boss challenge" }
 ];
 function groupItems(d, g) {
   switch (g) {
@@ -89,6 +90,8 @@ function groupItems(d, g) {
     case "speak": return d.sentences.map(s => ["speak", s]);
     case "listen": return d.listening.questions.map((q, i) => ["listen", "q" + i]);
     case "read": return [...d.reading.questions.map((q, i) => ["read", "q" + i]), ...spellItems(d).map(x => ["spell", x.w])];
+    case "story": return arcadeOf(d).questions.map((q, i) => ["story", "q" + i]);
+    case "puzzle": return [...storyGaps(d).map((q, i) => ["sgap", "q" + i]), ...fillItems(d).map(x => ["fill", x.s]), ...d.sentences.map(s => ["order", s]), ...dictItems(d).map(s => ["dict", s])];
     case "boss": return [["twister", d.sound.twister], ["challenge", "mission"]];
   }
 }
@@ -276,15 +279,241 @@ function sourceSentence(text, q, answer) {
 function quiz(qs, day, activity, readAloud = false, text = "") {
   return qs.map((q, i) => {
     const b = DB.best(day, activity, "q" + i);
-    const h = HINTS.find(([re]) => re.test(q.q)) || [null, "Read the question again slowly.", "Relis la question lentement."];
-    const src = sourceSentence(text, q.q, q.options[q.answer]);
+    const h = q.hint ? [null, q.hint, q.hintFr] : HINTS.find(([re]) => re.test(q.q)) || [null, "Read the question again slowly.", "Relis la question lentement."];
+    const src = q.src || sourceSentence(text, q.q, q.options[q.answer]);
     return `<div class="card quiz" data-day="${day}" data-act="${activity}" data-i="${i}" data-ans="${q.answer}"
-      data-h1="${esc(h[1])}" data-h1fr="${esc(h[2])}" data-src="${esc(src)}">
+      data-h1="${esc(h[1])}" data-h1fr="${esc(h[2])}" data-src="${esc(src)}"${q.src ? ` data-listen-only="1"` : ""}>
       <div class="q"><span class="q-emo">${qEmoji(q.q)}</span> <span class="q-txt">${i + 1}. ${esc(q.q)}</span> ${readAloud ? `<button class="mini qsay">🔊</button>` : ""} <span class="stars">${b != null ? starStr(S.stars(b)) : ""}</span></div>
       <div class="opts">${q.options.map((o, j) => `<button class="opt" data-j="${j}">${emojiFor(o) ? `<span class="o-emo">${emojiFor(o)}</span> ` : ""}<span class="o-txt">${esc(o)}</span></button>`).join("")}</div>
       <div class="qhint"></div>
     </div>`;
   }).join("");
+}
+// ---------- Arcade Story, textes à trous, mots en ordre, dictée ----------
+// Découpe en phrases sans couper à l'intérieur d'une réplique entre apostrophes ('HELLO! HAPPY!').
+function sentencesOf(t) {
+  const out = []; let cur = "", inQ = false;
+  for (let i = 0; i < t.length; i++) {
+    const c = t[i], prev = t[i - 1] || " ", next = t[i + 1] || " ";
+    cur += c;
+    if (c === "'" && !(/[A-Za-z]/.test(prev) && /[A-Za-z]/.test(next))) inQ = !inQ;
+    if (!inQ && /\s/.test(next) && /[.!?]'?$/.test(cur) && !/\.\.\.$/.test(cur) && !/^\s+[a-z]/.test(t.slice(i + 1))) { out.push(cur.trim()); cur = ""; }
+  }
+  if (cur.trim()) out.push(cur.trim());
+  return out;
+}
+// Histoire du jour avec le nom du combattant, du boss et des amis.
+function arcadeOf(d) {
+  const a = ARCADE[d.day];
+  const sub = t => t.replace(/\{P\}/g, fighterName()).replace(/\{B\}/g, bossName(d)).replace(/\{F(\d)\}/g, (m, k) => NAMES[+k - 1] || "");
+  return { ...a, title: sub(a.title), text: sub(a.text), questions: a.questions.map(q => ({ ...q, q: sub(q.q), options: q.options.map(sub) })) };
+}
+// Trous dans l'histoire : la phrase où le mot apparaît, avec 3 choix (le bon + 2 autres mots de la liste).
+function storyGaps(d) {
+  const a = arcadeOf(d), sents = sentencesOf(a.text);
+  return a.gaps.map((w, i) => {
+    const re = new RegExp(`\\b${w}\\b`);
+    const s = sents.find(x => re.test(x)) || w;
+    const opts = [w, a.gaps[(i + 1) % a.gaps.length], a.gaps[(i + 3) % a.gaps.length]];
+    const rot = i % 3, options = [...opts.slice(3 - rot), ...opts.slice(0, 3 - rot)];
+    return { q: s.replace(re, "_____"), options, answer: options.indexOf(w), src: s,
+      hint: "Listen to the sentence from the story 🔊", hintFr: "Écoute la phrase de l'histoire : le mot manquant est dedans." };
+  });
+}
+// Phrases du jour à compléter au clavier : on cache le mot le plus long (jamais un prénom).
+const NOT_GAP = new Set(["sam", "biscuit", "smith", "thomas", "hannah", "helen", "harry", "emma"]);
+function fillItems(d) {
+  return d.sentences.map(s => {
+    const words = s.split(/\s+/).map(w => w.replace(/^[^A-Za-z']+|[^A-Za-z']+$/g, ""));
+    const names = new Set(NAMES.map(x => x.toLowerCase()));
+    let best = "";
+    for (const w of words) if (w.length >= 3 && !NOT_GAP.has(w.toLowerCase()) && !names.has(w.toLowerCase()) && w.length > best.length) best = w;
+    return { s, w: best, masked: s.replace(new RegExp(`\\b${best}\\b`), "_____") };
+  }).filter(x => x.w);
+}
+// Dictée : 4 phrases courtes de l'histoire (sans prénom ni réplique).
+function dictItems(d) {
+  const sents = sentencesOf(ARCADE[d.day].text).filter(s => !/[{}'"]/.test(s.replace(/\b\w+'\w+\b/g, "")) && !/[{}]/.test(s)).filter(s => { const n = s.split(/\s+/).length; return n >= 4 && n <= 9; });
+  if (sents.length <= 4) return sents;
+  return [0, 1, 2, 3].map(i => sents[Math.floor(i * (sents.length - 1) / 3)]);
+}
+// Mélange stable (même ordre à chaque ouverture), jamais identique à l'original.
+function shuffleStable(arr, seed) {
+  const a = arr.map((x, i) => [x, i]); let h = 0;
+  for (const ch of seed) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
+  for (let i = a.length - 1; i > 0; i--) { h = (h * 1103515245 + 12345) >>> 0; const j = h % (i + 1); [a[i], a[j]] = [a[j], a[i]]; }
+  if (a.length > 1 && a.every(([x, i], k) => i === k)) a.push(a.shift());
+  return a.map(([x]) => x);
+}
+const wordsOf = t => norm(t).replace(/[^a-z0-9' ]/g, " ").split(/\s+/).filter(Boolean);
+function lcs(a, b) {
+  const m = Array.from({ length: a.length + 1 }, () => new Array(b.length + 1).fill(0));
+  for (let i = 1; i <= a.length; i++) for (let j = 1; j <= b.length; j++) m[i][j] = a[i - 1] === b[j - 1] ? m[i - 1][j - 1] + 1 : Math.max(m[i - 1][j], m[i][j - 1]);
+  return m[a.length][b.length];
+}
+function storyCard(a) {
+  return `<div class="card reading arcade"><h3>📜 ${esc(a.title)}</h3>
+    <div class="row"><button class="btn as-play">▶ READ TO ME</button> <button class="btn as-slow">🐢 SLOW</button> <button class="btn as-stop">⏹</button></div>
+    <p class="hint">Follow the text with your eyes 👀. Tap a sentence to hear it again. 🎙️ = read it aloud yourself.</p>
+    <div class="fr help">L'histoire se lit toute seule à l'ouverture : suis le texte des yeux (la phrase lue s'allume). Ensuite, relis chaque phrase à voix haute avec 🎙️.</div>
+    ${sentencesOf(a.text).map(s => `<div class="sent"><span class="stxt">${esc(s)}</span>
+      <button class="mini ssay">🔊</button>${(S.canRecognize || PH.enabled()) ? `<button class="mini sread" data-s="${esc(s)}">🎙️</button>` : ""}<span class="sres"></span></div>`).join("")}</div>`;
+}
+// Lecture automatique phrase par phrase, avec la phrase en cours surlignée.
+function bindStoryReader(root) {
+  const card = root.querySelector(".card.arcade"); if (!card) return;
+  let run = 0;
+  const stop = () => { run++; card.querySelectorAll(".sent.now").forEach(x => x.classList.remove("now")); };
+  const go = async rate => {
+    const me = ++run; S.stopSpeaking();
+    for (const el of card.querySelectorAll(".sent")) {
+      if (me !== run || !card.isConnected) return;
+      card.querySelectorAll(".sent.now").forEach(x => x.classList.remove("now"));
+      el.classList.add("now"); el.scrollIntoView({ block: "nearest", behavior: "smooth" });
+      await S.speak(el.querySelector(".stxt").textContent, rate);
+    }
+    if (me === run) { stop(); FX.flash("YOUR TURN! 🎙️", "good"); }
+  };
+  card.querySelector(".as-play").onclick = () => go(0.85);
+  card.querySelector(".as-slow").onclick = () => go(0.6);
+  card.querySelector(".as-stop").onclick = () => { stop(); S.stopSpeaking(); };
+  // Toucher une phrase ou un bouton 🔊/🎙️ arrête la lecture automatique.
+  card.addEventListener("click", e => { if (e.target.closest(".stxt, .ssay, .sread")) stop(); }, true);
+  setTimeout(() => { if (card.isConnected) go(0.85); }, 1300);
+}
+function fillBlock(d, n) {
+  return fillItems(d).map((x, k) => {
+    const b = DB.best(n, "fill", x.s);
+    return `<div class="card fill" data-s="${esc(x.s)}" data-w="${esc(x.w)}">
+      <div class="q"><span class="q-emo">🧩</span> <span class="q-txt">${k + 1}. ${esc(x.masked)}</span> <button class="mini fl-say">🔊</button> <span class="stars">${b != null ? starStr(S.stars(b)) : ""}</span></div>
+      <div class="row"><input class="sp-full fl-in" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="missing word…"><button class="btn fl-ok">OK</button></div>
+      <div class="qhint"></div></div>`;
+  }).join("");
+}
+function bindFill(root, n) {
+  root.querySelectorAll(".card.fill").forEach(c => {
+    const s = c.dataset.s, w = c.dataset.w, inp = c.querySelector(".fl-in"), box = c.querySelector(".qhint");
+    let tries = 0;
+    c.querySelector(".fl-say").onclick = () => S.speak(s);
+    const done = score => {
+      DB.record(n, "fill", s, score, inp.value.trim());
+      c.querySelector(".stars").textContent = starStr(S.stars(Math.max(score, DB.best(n, "fill", s) || 0)));
+      hit.noCoin = true; hit(score); hit.noCoin = false;
+      c.querySelector(".q-txt").textContent = c.querySelector(".q-txt").textContent.replace("_____", w);
+      inp.readOnly = true; c.classList.add("solved");
+    };
+    const ok = () => {
+      if (c.classList.contains("solved")) return;
+      const v = norm(inp.value).replace(/[^a-z']/g, "");
+      if (!v) { box.textContent = "✏️ Type the missing word first!"; inp.focus(); return; }
+      tries++;
+      if (v === norm(w).replace(/[^a-z']/g, "")) {
+        inp.classList.add("ok"); const score = tries === 1 ? 100 : tries === 2 ? 60 : 30;
+        addCoins(tries === 1 ? 10 : 5, inp); FX.confetti(innerWidth / 2, inp.getBoundingClientRect().top, tries === 1 ? 30 : 12);
+        box.innerHTML = tries === 1 ? `🎉 <b>${praise()}</b> +10 🪙` : `👍 <b>Good!</b> +5 🪙`;
+        S.speak(s); done(score);
+      } else if (tries === 1) {
+        FX.sfx("miss"); combo = 0;
+        box.innerHTML = `💡 <b>Try again!</b> Listen 🔊 to the sentence. The word starts with <b>${esc(w[0])}</b> and has <b>${w.length}</b> letters: <b>${esc(w[0] + " _".repeat(w.length - 1))}</b><div class="fr help">Écoute la phrase : le mot commence par « ${esc(w[0])} » et a ${w.length} lettres.</div>`;
+        S.speak(s, 0.7);
+      } else if (tries === 2) {
+        FX.sfx("miss");
+        box.innerHTML = `💡 <b>Almost!</b> <b>${esc(w.slice(0, Math.ceil(w.length / 2)) + " _".repeat(w.length - Math.ceil(w.length / 2)))}</b> 🔊 Listen again.<div class="fr help">Voici la moitié du mot. Dernier essai !</div>`;
+        S.speak(w, 0.6);
+      } else {
+        inp.value = w; inp.classList.add("shown");
+        box.innerHTML = `✅ <b>The answer is: ${esc(w)}</b><div class="fr help">Pas grave ! Écris la phrase entière sur ta feuille.</div>`;
+        S.speak(s); done(0);
+      }
+    };
+    c.querySelector(".fl-ok").onclick = ok;
+    inp.onkeydown = e => { if (e.key === "Enter") ok(); };
+  });
+}
+function orderBlock(d, n) {
+  return d.sentences.map((s, k) => {
+    const b = DB.best(n, "order", s);
+    return `<div class="card order" data-s="${esc(s)}">
+      <div class="q"><span class="q-emo">🔀</span> <span class="q-txt">${k + 1}.</span> <button class="mini or-say">🔊</button> <span class="stars">${b != null ? starStr(S.stars(b)) : ""}</span></div>
+      <div class="or-line"></div>
+      <div class="or-bank">${shuffleStable(s.split(/\s+/), s).map(w => `<button class="or-w">${esc(w)}</button>`).join("")}</div>
+      <div class="row"><button class="btn or-ok">CHECK ✔</button> <button class="btn or-reset">↺</button></div>
+      <div class="qhint"></div></div>`;
+  }).join("");
+}
+function bindOrder(root, n) {
+  root.querySelectorAll(".card.order").forEach(c => {
+    const s = c.dataset.s, line = c.querySelector(".or-line"), bank = c.querySelector(".or-bank"), box = c.querySelector(".qhint");
+    let tries = 0;
+    c.querySelector(".or-say").onclick = () => S.speak(s);
+    c.addEventListener("click", e => {
+      const w = e.target.closest(".or-w"); if (!w || c.classList.contains("solved")) return;
+      (w.parentElement === bank ? line : bank).appendChild(w); FX.sfx("hit");
+    });
+    c.querySelector(".or-reset").onclick = () => { if (!c.classList.contains("solved")) line.querySelectorAll(".or-w").forEach(w => bank.appendChild(w)); };
+    c.querySelector(".or-ok").onclick = () => {
+      if (c.classList.contains("solved")) return;
+      if (bank.children.length) { box.textContent = "✏️ Use all the words first!"; return; }
+      tries++;
+      const got = [...line.children].map(x => x.textContent).join(" ");
+      if (got === s) {
+        const score = tries === 1 ? 100 : tries === 2 ? 60 : 30;
+        c.classList.add("solved"); line.classList.add("ok");
+        DB.record(n, "order", s, score, got);
+        c.querySelector(".stars").textContent = starStr(S.stars(Math.max(score, DB.best(n, "order", s) || 0)));
+        hit.noCoin = true; hit(score); hit.noCoin = false; addCoins(tries === 1 ? 10 : 5, line);
+        box.innerHTML = tries === 1 ? `🎉 <b>${praise()}</b> +10 🪙` : `👍 <b>Good!</b> +5 🪙`; S.speak(s);
+      } else if (tries < 3) {
+        FX.sfx("miss"); combo = 0;
+        const right = [...line.children].findIndex((x, i) => x.textContent !== s.split(/\s+/)[i]);
+        // Les mots bien placés au début restent, les autres retournent dans la réserve.
+        [...line.children].slice(right).forEach(w => bank.appendChild(w));
+        box.innerHTML = `💡 <b>Try again!</b> The first ${right} word${right > 1 ? "s are" : " is"} right. ${tries === 1 ? "Listen 🔊 to the sentence." : `Next word: <b>${esc(s.split(/\s+/)[right])}</b>`}<div class="fr help">${tries === 1 ? "Écoute la phrase pour trouver l'ordre." : "Je te donne le mot suivant."}</div>`;
+        if (tries === 1) S.speak(s, 0.7);
+      } else {
+        c.classList.add("solved"); line.innerHTML = s.split(/\s+/).map(w => `<button class="or-w">${esc(w)}</button>`).join(""); bank.innerHTML = ""; line.classList.add("shown");
+        DB.record(n, "order", s, 0, got); box.innerHTML = `✅ <b>${esc(s)}</b><div class="fr help">Voici la bonne phrase. Lis-la à voix haute 2 fois.</div>`; S.speak(s);
+      }
+    };
+  });
+}
+function dictBlock(d, n) {
+  return dictItems(d).map((s, k) => {
+    const b = DB.best(n, "dict", s);
+    return `<div class="card dict" data-s="${esc(s)}">
+      <div class="q"><span class="q-emo">✍️</span> <span class="q-txt">${k + 1}.</span> <button class="btn dc-say">🔊 PLAY</button> <button class="btn dc-slow">🐢</button> <span class="stars">${b != null ? starStr(S.stars(b)) : ""}</span></div>
+      <textarea class="sp-full dc-in" rows="2" autocomplete="off" autocapitalize="sentences" spellcheck="false" placeholder="write what you hear…"></textarea>
+      <div class="row"><button class="btn dc-ok">CHECK ✔</button></div>
+      <div class="qhint"></div></div>`;
+  }).join("");
+}
+function bindDict(root, n) {
+  root.querySelectorAll(".card.dict").forEach(c => {
+    const s = c.dataset.s, inp = c.querySelector(".dc-in"), box = c.querySelector(".qhint");
+    let tries = 0;
+    c.querySelector(".dc-say").onclick = () => S.speak(s, 0.8);
+    c.querySelector(".dc-slow").onclick = () => S.speak(s, 0.55);
+    c.querySelector(".dc-ok").onclick = () => {
+      if (c.classList.contains("solved")) return;
+      if (!inp.value.trim()) { box.textContent = "✏️ Press PLAY and write the sentence first!"; return; }
+      tries++;
+      const t = wordsOf(s), g = wordsOf(inp.value), ok = lcs(t, g);
+      const score = Math.round(100 * ok / Math.max(t.length, g.length));
+      const gs = new Set(g);
+      const diff = s.split(/\s+/).map(w => `<span class="w ${gs.has(wordsOf(w)[0]) ? "ok" : "bad"}">${esc(w)}</span>`).join(" ");
+      if (score === 100 || tries >= 2) {
+        c.classList.add("solved"); inp.readOnly = true;
+        DB.record(n, "dict", s, score, inp.value.trim());
+        c.querySelector(".stars").textContent = starStr(S.stars(Math.max(score, DB.best(n, "dict", s) || 0)));
+        hit.noCoin = true; hit(score); hit.noCoin = false; if (score >= 70) addCoins(score === 100 ? 10 : 5, inp);
+        box.innerHTML = `${score === 100 ? `🎉 <b>${praise()}</b> Perfect dictation!` : `✅ <b>${score}%</b> Here is the sentence:`}<div class="say">${diff}</div><div class="fr help">${score === 100 ? "Bravo, aucune faute !" : "Les mots en rouge sont à revoir : recopie-les sur ta feuille."}</div>`;
+      } else {
+        FX.sfx("miss"); combo = 0;
+        box.innerHTML = `💡 <b>${ok}/${t.length} words right.</b> Listen again 🐢 and fix your sentence.<div class="fr help">Réécoute (bouton tortue) et corrige ta phrase. Attention à l'orthographe de chaque mot.</div>`;
+        S.speak(s, 0.6);
+      }
+    };
+  });
 }
 // ---------- Orthographe : lettres manquantes + mot entier ----------
 const norm = t => String(t).toLowerCase().replace(/[’`]/g, "'").replace(/\s+/g, " ").trim();
@@ -454,10 +683,10 @@ function bindQuiz(root) {
         const box = c.querySelector(".qhint"), src = c.dataset.src;
         if (tries === 1) {
           box.innerHTML = `💡 <b>Try again!</b> ${esc(c.dataset.h1)}
-            ${src ? `<br>🔎 The answer is in this part: <button class="mini src-say">🔊 Listen</button> <button class="mini src-show">👀 Read</button><div class="src hidden"><i>« ${esc(src)} »</i></div>` : ""}
+            ${src ? `<br>🔎 The answer is in this part: <button class="mini src-say">🔊 Listen</button>${c.dataset.listenOnly ? "" : ` <button class="mini src-show">👀 Read</button><div class="src hidden"><i>« ${esc(src)} »</i></div>`}` : ""}
             <button class="mini fr-hint">🇫🇷</button><div class="fr qfr hidden">${esc(c.dataset.h1fr)}${src ? " La réponse se trouve dans la phrase à écouter." : ""}</div>`;
           box.querySelector(".fr-hint").onclick = () => box.querySelector(".qfr").classList.toggle("hidden");
-          if (src) { box.querySelector(".src-say").onclick = () => S.speak(src); box.querySelector(".src-show").onclick = () => box.querySelector(".src").classList.toggle("hidden"); }
+          if (src) { box.querySelector(".src-say").onclick = () => S.speak(src); if (!c.dataset.listenOnly) box.querySelector(".src-show").onclick = () => box.querySelector(".src").classList.toggle("hidden"); }
         } else {
           const right = c.querySelector(`.opt[data-j="${ans}"]`);
           right.classList.add("right", "shown"); c.classList.add("solved");
@@ -813,6 +1042,28 @@ function actScreen(n, id) {
       <div class="card vocab"><h3>WORD BANK</h3>${R.vocab.map(([en, fr]) => `<span class="chip" title="${esc(fr)}"><b>${esc(en)}</b> <span class="fr help">= ${esc(fr)}</span></span>`).join(" ")}</div>
       <div class="qs">${quiz(R.questions, n, "read", false, R.text)}</div>
       ${spellBlock(d, n)}`;
+  } else if (id === "arcade") {
+    const a = arcadeOf(d);
+    body = `${storyCard(a)}
+      <div class="card vocab"><h3>WORD BANK</h3>${a.vocab.map(([en, fr]) => `<span class="chip" title="${esc(fr)}"><b>${esc(en)}</b> <button class="mini vsay" data-w="${esc(en)}">🔊</button> <span class="fr help">= ${esc(fr)}</span></span>`).join(" ")}</div>
+      <h3 class="sec">❓ QUESTIONS <small>Answer with the story.</small></h3>
+      <div class="qs">${quiz(a.questions, n, "story", true, a.text)}</div>
+      <div class="card"><h3>🎙️ YOUR TURN</h3><p>Read the whole story aloud: tap 🎙️ on each sentence. Get ⭐⭐ or more on every line!</p>
+        <div class="fr help">À toi : lis toute l'histoire à voix haute, phrase par phrase, avec 🎙️. Vise 2 étoiles ou plus partout. Puis raconte l'histoire en français à un parent en 1 minute.</div></div>`;
+  } else if (id === "gaps") {
+    const a = arcadeOf(d);
+    body = `<h3 class="sec">🧩 1 · STORY GAPS <small>« ${esc(a.title)} » : choose the missing word.</small></h3>
+      <div class="qs">${quiz(storyGaps(d), n, "sgap", false, "")}</div>
+      <h3 class="sec">✏️ 2 · COMPLETE THE SENTENCES <small>Type the missing word. 🔊 = listen to the sentence.</small></h3>
+      <div class="fr help">Écris le mot qui manque. Si tu bloques, écoute la phrase avec 🔊 : le mot est dedans.</div>
+      ${fillBlock(d, n)}`;
+  } else if (id === "order") {
+    body = `<h3 class="sec">🔀 1 · WORD PUZZLE <small>Tap the words in the right order.</small></h3>
+      <div class="fr help">Touche les mots dans le bon ordre pour reconstruire la phrase. Touche un mot placé pour le renvoyer.</div>
+      ${orderBlock(d, n)}
+      <h3 class="sec">✍️ 2 · DICTATION <small>Listen and write the sentence from the Arcade Story.</small></h3>
+      <div class="fr help">Dictée : écoute (autant de fois que tu veux) et écris la phrase. Tu as 2 essais.</div>
+      ${dictBlock(d, n)}`;
   } else if (id === "challenge") {
     const C = d.challenge;
     body = `<h3 class="sec">TONGUE TWISTER</h3>${speakCard({ text: d.sound.twister, day: n, activity: "twister", item: d.sound.twister })}
@@ -840,6 +1091,8 @@ function actScreen(n, id) {
   $app.innerHTML = actShell(d, p, body);
   const root = $app.firstElementChild;
   bindHelp(root); bindTimer(root); bindSpeakCards(root); bindQuiz(root); bindSpell(root, n);
+  bindFill(root, n); bindOrder(root, n); bindDict(root, n); bindStoryReader(root);
+  root.querySelectorAll(".vsay").forEach(b => b.onclick = () => S.speak(b.dataset.w));
   root.querySelectorAll(".ssay").forEach(b => b.onclick = () => S.speak(b.parentElement.querySelector(".stxt").textContent));
   root.querySelectorAll(".stxt").forEach(t => t.onclick = () => S.speak(t.textContent));
   root.querySelectorAll(".sread").forEach(b => b.onclick = async () => {
@@ -891,7 +1144,7 @@ function actScreen(n, id) {
     if (inp.value.trim()) DB.record(n, "learned", "w" + inp.dataset.i, 100, inp.value.trim());
   });
   window.scrollTo(0, 0);
-  FX.roundIntro(`ROUND ${PLAN.indexOf(p) + 1}`, id === "break" ? "REST!" : id === "wrapup" ? "RESULTS" : "FIGHT!");
+  FX.roundIntro(`ROUND ${PLAN.indexOf(p) + 1}`, id === "break" ? "REST!" : id === "wrapup" ? "RESULTS" : id === "arcade" ? "STORY!" : "FIGHT!");
 }
 
 function bindRecorder(root, day) {
@@ -1091,7 +1344,7 @@ function parentScreen() {
     <div class="card"><h3>Progression</h3><table class="scores"><tr><th>Jour</th>${GROUPS.map(g => `<th>${g.label}</th>`).join("")}<th>Total</th></tr>
       ${DAYS.map(d => `<tr><td>${d.day}. ${esc(d.titleFr)}</td>${GROUPS.map(g => `<td>${groupScore(d, g.id)}%</td>`).join("")}<td><b>${stageScore(d)}%</b>${stageScore(d) >= KO_AT ? " ✔" : ""}</td></tr>`).join("")}</table></div>
     <div class="card"><h3>Déroulé d'une séance (2 h)</h3><ol>${PLAN.map(p => `<li><b>${p.min} min</b> · ${p.icon} ${esc(p.fr)}</li>`).join("")}</ol>
-      <p class="hint">Asseyez-vous à côté de lui pour le round 7 (défi oral) : c'est vous l'adversaire et le juge.</p></div>
+      <p class="hint">Asseyez-vous à côté de lui pour le round « Boss Challenge » (défi oral) : c'est vous l'adversaire et le juge.</p></div>
     <div class="card"><h3>Fiabilité de la vérification de prononciation</h3>
       <p>L'app utilise la reconnaissance vocale de Google intégrée à Chrome. Elle répond à la question « est-ce qu'un moteur anglophone a compris ce mot ? », pas « chaque son est-il parfait ? ».</p>
       <ul><li><b>Fiable</b> pour repérer une phrase incompréhensible ou un mot oublié.</li>

@@ -309,3 +309,17 @@ body.has-nav { padding-bottom: calc(76px + env(safe-area-inset-bottom)); }
 .sp-pat { display: flex; flex-wrap: wrap; gap: 4px 16px; font-family: monospace; font-size: 1.4rem; letter-spacing: 0; margin: 6px 0; }
 .sp-pw { display: inline-flex; gap: 5px; white-space: nowrap; }
 .sp-pw > * { min-width: .8em; text-align: center; }
+/* Arcade Story + exercices à trous / puzzle / dictée */
+.arcade .sent { transition: background .2s; border-radius: 8px; }
+.arcade .sent.now { background: rgba(255, 204, 0, .22); box-shadow: inset 4px 0 0 #ffcc00; }
+.arcade .sent.now .stxt { color: #fff; font-weight: 700; }
+.card.fill .row, .card.dict .row { display: flex; gap: 8px; align-items: center; margin-top: 8px; }
+.card.fill .fl-in { flex: 1; min-width: 0; }
+.card.dict .dc-in { margin-top: 8px; resize: vertical; font-family: inherit; }
+.card.fill.solved .q-txt { color: #3ddc84; }
+.or-line { min-height: 52px; display: flex; flex-wrap: wrap; gap: 6px; padding: 8px; margin: 8px 0; border: 2px dashed #ffcc00; border-radius: 10px; }
+.or-line.ok { border: 2px solid #3ddc84; background: rgba(61, 220, 132, .12); }
+.or-line.shown { border-style: solid; }
+.or-bank { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; }
+.or-w { background: #fff; color: #1a0f33; border: 2px solid #000; border-radius: 6px; padding: 8px 12px; font-size: 17px; font-weight: 700; box-shadow: 2px 2px 0 #000; }
+.card.dict .say .w.ok { color: #3ddc84; } .card.dict .say .w.bad { color: #ff4d6d; text-decoration: underline; }
