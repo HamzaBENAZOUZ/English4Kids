@@ -9,7 +9,7 @@ import * as FX from "./fx.js";
 
 const $app = document.getElementById("app");
 // Version de l'app web : à changer en même temps que version.json à chaque mise en ligne.
-const WEB_VERSION = "2026.12.23-3";
+const WEB_VERSION = "2026.12.24-1";
 const APK_RELEASE_API = "https://api.github.com/repos/HamzaBENAZOUZ/English4Kids/releases/tags/apk-latest";
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const dayOf = n => DAYS[n - 1];
@@ -82,7 +82,7 @@ function avatar(key, emoji) {
 const GROUPS = [
   { id: "word", label: "Sound training" }, { id: "ear", label: "Ear battle" }, { id: "pair", label: "Mouth battle" },
   { id: "speak", label: "Speak attack" }, { id: "listen", label: "Listening" }, { id: "read", label: "Reading" },
-  { id: "story", label: "Arcade story" }, { id: "puzzle", label: "Gaps & puzzles" }, { id: "boss", label: "Boss challenge" }
+  { id: "story", label: "Arcade story" }, { id: "aloud", label: "Read aloud" }, { id: "puzzle", label: "Gaps & puzzles" }, { id: "boss", label: "Boss challenge" }
 ];
 function groupItems(d, g) {
   switch (g) {
@@ -93,6 +93,7 @@ function groupItems(d, g) {
     case "listen": return d.listening.questions.map((q, i) => ["listen", "q" + i]);
     case "read": return [...d.reading.questions.map((q, i) => ["read", "q" + i]), ...spellItems(d).map(x => ["spell", x.w])];
     case "story": return arcadeOf(d).questions.map((q, i) => ["story", "q" + i]);
+    case "aloud": return aloudSentences(d).map(s => ["aloud", s]);
     case "puzzle": return [...storyGaps(d).map((q, i) => ["sgap", "q" + i]), ...fillItems(d).map(x => ["fill", x.s]), ...d.sentences.map(s => ["order", s]), ...dictItems(d).map(s => ["dict", s])];
     case "boss": return [["twister", d.sound.twister], ["challenge", "mission"]];
   }
@@ -123,16 +124,17 @@ function addTrophy(key, title, sub) {
 const PRAISE = ["AWESOME! 🤩", "SUPER! 💪", "BRILLIANT! 🌟", "WELL DONE! 👏", "AMAZING! 🔥", "YES! 🎯", "FANTASTIC! 🚀", "GREAT JOB! 🙌"];
 const praise = () => PRAISE[Math.floor(Math.random() * PRAISE.length)];
 function hit(score) {
-  const label = score >= 90 ? praise() : score >= 70 ? "GREAT! 👍" : score >= 50 ? "GOOD! 🙂" : "TRY AGAIN! 💪";
-  if (score >= 70) combo++; else combo = 0;
+  // Indulgent : on récompense l'effort de parler, jamais de message « raté ».
+  const label = score >= 80 ? praise() : score >= 55 ? "GREAT! 👍" : score >= 30 ? "GOOD TRY! 🙂" : "KEEP GOING! 💪";
+  if (score >= 55) combo++; else combo = 0;
   if (current && combo > 0 && combo % 3 === 0) {
     // Coup spécial du stage : tous les 3 coups réussis d'affilée
     FX.special(current.special);
     document.querySelector(".fighter.player")?.classList.remove("lunge"); void document.body.offsetWidth;
     document.querySelector(".fighter.player")?.classList.add("lunge");
-  } else FX.flash(label, score >= 50 ? "good" : "bad", combo >= 2 ? `${combo} HIT COMBO!` : "");
-  if (score >= 70 && !hit.noCoin) addCoins(score >= 90 ? 5 : 3);
-  if (score >= 50) { FX.sfx("hit"); document.querySelector(".boss-sprite")?.classList.remove("hurt"); void document.body.offsetWidth; document.querySelector(".boss-sprite")?.classList.add("hurt"); }
+  } else FX.flash(label, "good", combo >= 2 ? `${combo} HIT COMBO!` : "");
+  if (!hit.noCoin) addCoins(score >= 80 ? 5 : score >= 55 ? 3 : 1);
+  if (score >= 30) { FX.sfx("hit"); document.querySelector(".boss-sprite")?.classList.remove("hurt"); void document.body.offsetWidth; document.querySelector(".boss-sprite")?.classList.add("hurt"); }
   else FX.sfx("miss");
   updateHud();
 }
@@ -197,7 +199,8 @@ async function check(text, trap, isWord, out) {
       return { score: r.score, heard: r.heard, words: null };
     }
     const r = S.scoreSentence(text, alts, NAMES);
-    out.innerHTML = `I heard: <b>${esc(r.heard)}</b> · ${r.score}%`;
+    const cheer = r.score >= 80 ? "🌟 Great reading!" : r.score >= 55 ? "👍 Very good! Polish the red words." : "💪 Good effort! Listen 🔊 and say the red words again.";
+    out.innerHTML = `${cheer}<br><span class="hint">I heard: ${esc(r.heard)}</span>`;
     return { score: r.score, heard: r.heard, words: r.words };
   } catch (e) {
     const m = e && e.message;
@@ -208,14 +211,14 @@ async function check(text, trap, isWord, out) {
 }
 
 // ---------- Composant : dire une phrase / un mot ----------
-// 4 essais au plus par mot ou phrase, puis on passe au suivant (le meilleur score est gardé).
-const MAX_TRIES = 4;
+// 3 essais au plus par mot ou phrase, puis on passe au suivant (le meilleur score est gardé).
+const MAX_TRIES = 3;
 function triesLeft(card, btn, tries, score) {
   let tag = card.querySelector(".tries");
   if (!tag) { tag = document.createElement("span"); tag.className = "tries"; btn.after(tag); }
   if (tries < MAX_TRIES && score < 100) { tag.textContent = ` ${tries}/${MAX_TRIES}`; return; }
   btn.disabled = true; btn.classList.add("used");
-  tag.textContent = score >= 100 && tries < MAX_TRIES ? " ✔" : ` ${MAX_TRIES}/${MAX_TRIES} ✔ Next!`;
+  tag.textContent = score >= 100 && tries < MAX_TRIES ? " ✔" : ` ${MAX_TRIES}/${MAX_TRIES} ✔ Well done, next!`;
   const all = [...document.querySelectorAll(".card.speak, .sent")];
   const next = all.slice(all.indexOf(card) + 1).find(c => { const m = c.querySelector(".mic, .sread"); return m && !m.disabled; });
   if (next) setTimeout(() => next.scrollIntoView({ block: "center", behavior: "smooth" }), 900);
@@ -308,6 +311,69 @@ function quiz(qs, day, activity, readAloud = false, text = "") {
 }
 // ---------- Arcade Story, textes à trous, mots en ordre, dictée ----------
 // Découpe en phrases sans couper à l'intérieur d'une réplique entre apostrophes ('HELLO! HAPPY!').
+// ---------- Round « Read Aloud » : l'enfant lit tout le texte de l'écoute, une phrase à la fois ----------
+// Le but est qu'il parle beaucoup : chaque phrase doit être dite au moins une fois pour avancer, la notation est
+// indulgente (2 étoiles dès 55 %), et on passe à la suivante après une bonne lecture ou au bout de 3 essais.
+function aloudSentences(d) { return sentencesOf(d.listening.text); }
+function readAloudBlock(d, n) {
+  const ss = aloudSentences(d);
+  return `<div class="card aloud" data-n="${n}">
+      <h3>📣 ${esc(d.listening.title)}</h3>
+      <div class="al-prog"><div class="al-bar"><i style="width:0%"></i></div><span class="al-count">0/${ss.length}</span></div>
+      <div class="al-sent say"></div>
+      <div class="row"><button class="btn al-listen">🔊</button><button class="btn al-slow">🐢</button>
+        <button class="btn mic al-mic">🎙️ READ IT!</button></div>
+      <div class="heard al-out"></div>
+      <div class="row al-nav"><button class="mini al-prev">◀</button><span class="al-tries hint"></span><button class="mini al-next" disabled>NEXT ▶</button></div>
+      <div class="fr help">Lis chaque phrase à voix haute avec 🎙️. Tu peux d'abord l'écouter avec 🔊. Tu as 3 essais par phrase ; après une bonne lecture, on passe tout seul à la suivante. Le but : lire TOUT le texte !</div>
+    </div>
+    <div class="card"><h3>THE WHOLE TEXT</h3><ol class="al-list">${ss.map((s, i) => `<li data-i="${i}"><span class="stxt">${esc(s)}</span> <span class="al-st"></span></li>`).join("")}</ol></div>`;
+}
+function bindReadAloud(root, n) {
+  const box = root.querySelector(".card.aloud"); if (!box) return;
+  const d = DAYS[n - 1], ss = aloudSentences(d);
+  const st = ss.map(s => ({ tries: 0, best: DB.best(n, "aloud", s) }));
+  const q = c => box.querySelector(c), out = q(".al-out"), mic = q(".al-mic"), nextB = q(".al-next");
+  let i = Math.max(0, st.findIndex(x => x.best == null)); if (st.every(x => x.best != null)) i = 0;
+  const spoken = () => st.filter(x => x.best != null).length;
+  const paintList = () => root.querySelectorAll(".al-list li").forEach((li, k) => {
+    li.classList.toggle("now", k === i); li.querySelector(".al-st").textContent = st[k].best != null ? starStr(S.stars(st[k].best)) : "";
+  });
+  const show = () => {
+    const x = st[i];
+    q(".al-sent").innerHTML = ss[i].split(/\s+/).map(w => `<span class="w">${esc(w)}</span>`).join(" ");
+    q(".al-count").textContent = `${spoken()}/${ss.length}`;
+    q(".al-bar i").style.width = Math.round(100 * spoken() / ss.length) + "%";
+    q(".al-tries").textContent = `Sentence ${i + 1}/${ss.length}` + (x.tries ? ` · try ${x.tries}/${MAX_TRIES}` : "");
+    mic.disabled = x.tries >= MAX_TRIES; mic.classList.toggle("used", mic.disabled);
+    nextB.disabled = x.best == null || i >= ss.length - 1; q(".al-prev").disabled = i === 0;
+    out.textContent = x.best != null ? `Best: ${starStr(S.stars(x.best))}` : "";
+    paintList();
+  };
+  const go = k => { i = Math.max(0, Math.min(ss.length - 1, k)); show(); };
+  q(".al-listen").onclick = () => S.speak(ss[i], 0.85);
+  q(".al-slow").onclick = () => S.speak(ss[i], 0.55);
+  q(".al-prev").onclick = () => go(i - 1);
+  nextB.onclick = () => go(i + 1);
+  root.querySelectorAll(".al-list li").forEach(li => li.onclick = () => go(+li.dataset.i));
+  mic.onclick = async () => {
+    const x = st[i], k = i;
+    if (mic.classList.contains("rec") || x.tries >= MAX_TRIES) return;
+    mic.classList.add("rec");
+    const r = await check(ss[k], null, false, out);
+    mic.classList.remove("rec");
+    if (!r) return; // rien entendu : l'essai ne compte pas
+    x.tries++; x.best = Math.max(x.best || 0, r.score);
+    DB.record(n, "aloud", ss[k], r.score, r.heard); hit(r.score);
+    if (r.words) q(".al-sent").querySelectorAll(".w").forEach((w, j) => { w.className = "w " + (r.words[j]?.ok ? "ok" : "bad"); });
+    const all = spoken() === ss.length;
+    const msg = out.innerHTML; show(); out.innerHTML = msg; // garde le message encourageant de check()
+    if (all && !box.dataset.done) { box.dataset.done = "1"; addTrophy("aloud" + n, "📣 STORY READER", "You read the whole text aloud!"); }
+    const finished = r.score >= 55 || x.tries >= MAX_TRIES;
+    if (finished && k === i && k < ss.length - 1) setTimeout(() => { if (i === k) go(k + 1); }, 1800);
+  };
+  show();
+}
 function sentencesOf(t) {
   const out = []; let cur = "", inQ = false;
   for (let i = 0; i < t.length; i++) {
@@ -1067,6 +1133,8 @@ function actScreen(n, id) {
       <div class="qs">${quiz(a.questions, n, "story", true, a.text)}</div>
       <div class="card"><h3>🎙️ YOUR TURN</h3><p>Read the whole story aloud: tap 🎙️ on each sentence. Get ⭐⭐ or more on every line!</p>
         <div class="fr help">À toi : lis toute l'histoire à voix haute, phrase par phrase, avec 🎙️. Vise 2 étoiles ou plus partout. Puis raconte l'histoire en français à un parent en 1 minute.</div></div>`;
+  } else if (id === "readaloud") {
+    body = readAloudBlock(d, n);
   } else if (id === "gaps") {
     const a = arcadeOf(d);
     body = `<h3 class="sec">🧩 1 · STORY GAPS <small>« ${esc(a.title)} » : choose the missing word.</small></h3>
@@ -1108,7 +1176,7 @@ function actScreen(n, id) {
   $app.innerHTML = actShell(d, p, body);
   const root = $app.firstElementChild;
   bindHelp(root); bindTimer(root); bindSpeakCards(root); bindQuiz(root); bindSpell(root, n);
-  bindFill(root, n); bindOrder(root, n); bindDict(root, n); bindStoryReader(root);
+  bindFill(root, n); bindOrder(root, n); bindDict(root, n); bindStoryReader(root); bindReadAloud(root, n);
   root.querySelectorAll(".vsay").forEach(b => b.onclick = () => S.speak(b.dataset.w));
   root.querySelectorAll(".ssay").forEach(b => b.onclick = () => S.speak(b.parentElement.querySelector(".stxt").textContent));
   root.querySelectorAll(".stxt").forEach(t => t.onclick = () => S.speak(t.textContent));
@@ -1165,7 +1233,7 @@ function actScreen(n, id) {
     if (inp.value.trim()) DB.record(n, "learned", "w" + inp.dataset.i, 100, inp.value.trim());
   });
   window.scrollTo(0, 0);
-  FX.roundIntro(`ROUND ${PLAN.indexOf(p) + 1}`, id === "break" ? "REST!" : id === "wrapup" ? "RESULTS" : id === "arcade" ? "STORY!" : "FIGHT!");
+  FX.roundIntro(`ROUND ${PLAN.indexOf(p) + 1}`, id === "break" ? "REST!" : id === "wrapup" ? "RESULTS" : id === "arcade" ? "STORY!" : id === "readaloud" ? "READ!" : "FIGHT!");
 }
 
 function bindRecorder(root, day) {
