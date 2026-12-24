@@ -325,3 +325,15 @@ body.has-nav { padding-bottom: calc(76px + env(safe-area-inset-bottom)); }
 .or-bank { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; }
 .or-w { background: #fff; color: #1a0f33; border: 2px solid #000; border-radius: 6px; padding: 8px 12px; font-size: 17px; font-weight: 700; box-shadow: 2px 2px 0 #000; }
 .card.dict .say .w.ok { color: #3ddc84; } .card.dict .say .w.bad { color: #ff4d6d; text-decoration: underline; }
+
+/* ---------- Round Read Aloud ---------- */
+.aloud .al-prog { display: flex; align-items: center; gap: 10px; margin: 6px 0 12px; }
+.aloud .al-bar { flex: 1; height: 14px; border-radius: 7px; background: #ffffff22; overflow: hidden; border: 2px solid #000; }
+.aloud .al-bar i { display: block; height: 100%; background: linear-gradient(90deg, #3ddc84, #ffcc00); transition: width .4s; }
+.aloud .al-count { font-weight: 800; color: #ffcc00; white-space: nowrap; }
+.aloud .al-sent { font-size: 1.55em; font-weight: 800; line-height: 1.5; margin: 4px 0 12px; min-height: 2.6em; }
+.aloud .al-mic { font-size: 1.15em; padding-left: 22px; padding-right: 22px; }
+.aloud .al-nav { justify-content: space-between; align-items: center; margin-top: 10px; }
+.al-list li { padding: 3px 6px; border-radius: 6px; cursor: pointer; }
+.al-list li.now { background: rgba(255, 204, 0, .22); box-shadow: inset 4px 0 0 #ffcc00; font-weight: 700; }
+.al-list .al-st { color: #ffcc00; white-space: nowrap; }

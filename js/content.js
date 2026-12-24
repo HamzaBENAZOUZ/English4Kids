@@ -399,6 +399,7 @@ export const PLAN = [
   { id: "video", min: 15, icon: "🎬", en: "Story Video", fr: "Vidéo du jour avec sous-titres anglais + questions", act: "story" },
   { id: "listen", min: 10, icon: "🎧", en: "Listening Round", fr: "Compréhension orale : histoire audio + questions", act: "listen" },
   { id: "read", min: 10, icon: "📖", en: "Reading Round", fr: "Compréhension écrite : texte + vocabulaire + questions + orthographe", act: "read" },
+  { id: "readaloud", min: 15, icon: "📣", en: "Read Aloud", fr: "Lecture à voix haute : l'enfant lit tout le texte de l'écoute, phrase par phrase (3 essais par phrase, notation indulgente)", act: "aloud" },
   { id: "order", min: 10, icon: "🔀", en: "Word Puzzle", fr: "Remettre les mots dans l'ordre + dictée", act: "order" },
   { id: "challenge", min: 10, icon: "🎤", en: "Boss Challenge", fr: "Défi oral avec un parent + virelangue + enregistrement", act: "challenge" },
   { id: "wrapup", min: 5, icon: "⭐", en: "Results", fr: "Bilan : étoiles du jour et 3 mots retenus", act: "summary" }

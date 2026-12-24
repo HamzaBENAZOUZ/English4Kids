@@ -2,7 +2,7 @@
 
 Pour un enfant francophone de 11 ans (niveau A1 vers A2). Objectifs : prononciation, compréhension orale, compréhension écrite. Tout se fait dans l'app, en anglais, avec une aide en français cachée derrière le bouton 🇫🇷 Help.
 
-## Déroulé de chaque séance (≈ 2 h 10 avec la pause)
+## Déroulé de chaque séance (≈ 2 h 25 avec la pause)
 
 | Round | Durée | Contenu |
 |---|---|---|
@@ -15,11 +15,12 @@ Pour un enfant francophone de 11 ans (niveau A1 vers A2). Objectifs : prononciat
 | 7. 🎬 Story Video | 15 min | Vidéo du jour avec sous-titres anglais + questions |
 | 8. 🎧 Listening Round | 10 min | Compréhension orale : histoire audio + questions |
 | 9. 📖 Reading Round | 10 min | Compréhension écrite : texte + vocabulaire + questions + orthographe |
-| 10. 🔀 Word Puzzle | 10 min | Remettre les mots des 8 phrases du jour dans l'ordre + dictée de 4 phrases de l'histoire |
-| 11. 🎤 Boss Challenge | 10 min | Défi oral avec un parent + virelangue + enregistrement |
-| 12. ⭐ Results | 5 min | Bilan : étoiles du jour et 3 mots retenus |
+| 10. 📣 Read Aloud | 15 min | Lecture à voix haute : l'enfant lit tout le texte de l'écoute, une phrase à la fois (🔊 pour écouter d'abord, 3 essais par phrase, passage automatique à la suivante, notation indulgente, trophée quand tout le texte est lu) |
+| 11. 🔀 Word Puzzle | 10 min | Remettre les mots des 8 phrases du jour dans l'ordre + dictée de 4 phrases de l'histoire |
+| 12. 🎤 Boss Challenge | 10 min | Défi oral avec un parent + virelangue + enregistrement |
+| 13. ⭐ Results | 5 min | Bilan : étoiles du jour et 3 mots retenus |
 
-Conseils : même heure chaque jour ; pièce calme pour le micro ; le parent est présent au round 11 (défi oral) et pendant le premier quart d'heure du jour 1 pour montrer les boutons. Le boss du jour est K.O. quand le score du stage atteint 70 %.
+Conseils : même heure chaque jour ; pièce calme pour le micro ; le parent est présent au round 12 (défi oral) et pendant le premier quart d'heure du jour 1 pour montrer les boutons. Le boss du jour est K.O. quand le score du stage atteint 70 %.
 
 Règle d'or : on refait un mot rouge 2 ou 3 fois maximum, puis on passe. L'objectif est d'être compris, pas d'être parfait.
 

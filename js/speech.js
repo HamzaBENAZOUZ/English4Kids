@@ -200,8 +200,12 @@ export function sameWord(t, h, traps = null) {
   const kt = homoKey(t), kh = homoKey(h);
   for (const k of kt) if (kh.has(k)) return true;
   if (t.length >= 5 && h.length >= 4 && lev(t, h) <= 1) return true;
+  // Dans une phrase (pas de mot piège), on accepte aussi une lettre d'écart sur les mots de 4 lettres.
+  if (!traps && t.length === 4 && h.length >= 3 && lev(t, h) <= 1) return true;
   return false;
 }
+// Petits mots grammaticaux : souvent avalés par le moteur, ils comptent moitié moins dans une phrase.
+const SMALL = new Set("a an the is are am to of and in on at it i he she we they you my his her its was be do does did has have for with".split(" "));
 
 // Alignement mot à mot (plus longue sous-séquence commune) : quels mots de la cible ont été reconnus.
 function lcsMatch(target, heard, traps = null) {
@@ -233,9 +237,10 @@ export function scoreSentence(target, alternatives, ignore = []) {
   });
   let best = { score: 0, ok: new Array(flat.length).fill(false), heard: alternatives[0] || "" };
   for (const r of runs) {
-    const matched = r.ok.filter(Boolean).length;
-    const others = r.ok.map((v, i) => !v && runs.some(o => o.ok[i])).filter(Boolean).length;
-    const score = flat.length ? Math.min(100, Math.round(100 * Math.max(0, matched + others * 0.5 - r.extra * 0.25) / flat.length)) : 0;
+    const wt = i => SMALL.has(flat[i]) ? 0.5 : 1, total = flat.reduce((a, _, i) => a + wt(i), 0);
+    const matched = r.ok.reduce((a, v, i) => a + (v ? wt(i) : 0), 0);
+    const others = r.ok.reduce((a, v, i) => a + (!v && runs.some(o => o.ok[i]) ? wt(i) : 0), 0);
+    const score = total ? Math.min(100, Math.round(100 * Math.max(0, matched + others * 0.5 - r.extra * 0.1) / total)) : 0;
     if (score > best.score) best = { score, ok: r.ok.map((v, i) => v || runs.some(o => o.ok[i])), heard: r.alt };
   }
   // Remappe sur les mots affichés
@@ -263,4 +268,5 @@ export function scoreWord(target, trap, alternatives) {
   return { score: 20, heard: top || "" };
 }
 
-export function stars(score) { return score >= 90 ? 3 : score >= 70 ? 2 : score >= 50 ? 1 : 0; }
+// Étoiles indulgentes : l'important est que l'enfant parle.
+export function stars(score) { return score >= 80 ? 3 : score >= 55 ? 2 : score >= 30 ? 1 : 0; }
