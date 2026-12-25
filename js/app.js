@@ -9,7 +9,8 @@ import * as FX from "./fx.js";
 
 const $app = document.getElementById("app");
 // Version de l'app web : à changer en même temps que version.json à chaque mise en ligne.
-const WEB_VERSION = "2026.12.24-1";
+const WEB_VERSION = "2026.12.25-1";
+const SITE_TITLE = document.title;
 const APK_RELEASE_API = "https://api.github.com/repos/HamzaBENAZOUZ/English4Kids/releases/tags/apk-latest";
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const dayOf = n => DAYS[n - 1];
@@ -1376,9 +1377,26 @@ function namesScreen() {
   };
 }
 
+async function savePlayerCode() {
+  if (!DB.setPlayerKey(document.getElementById("p-key").value)) return FX.flash("CODE ?", "bad");
+  await DB.loadPlayer(); personalize(DB.friends()); await DB.loadVideos(); await DB.syncDown();
+  localStorage.removeItem("e4k_fighters_synced"); await syncFighters().catch(() => {}); parentScreen();
+}
+// Sans joueur connecté, l'espace parent ne propose que la saisie du code joueur.
+function playerCodeScreen() {
+  $app.innerHTML = `<div class="screen parent">
+    <h2>Espace parent</h2>
+    <div class="card"><h3>Joueur</h3>
+      <label>Code joueur<input id="p-key" placeholder="collez le code reçu"></label>
+      <button class="btn" id="p-savekey">Enregistrer le code</button>
+      <p class="hint">Vous avez un identifiant ? <a href="#/login">Se connecter</a></p></div></div>`;
+  document.getElementById("p-savekey").onclick = savePlayerCode;
+}
+
 function parentScreen() {
   current = null;
   const key = DB.playerKey() || "";
+  if (!key) return playerCodeScreen();
   const link = key ? `${location.origin}${location.pathname}?k=${key}` : "";
   $app.innerHTML = `<div class="screen parent">
     <h2>Espace parent</h2>
@@ -1544,11 +1562,7 @@ function parentScreen() {
     document.getElementById("p-logout").onclick = () => { DB.logout(); location.hash = "#/login"; };
     DB.accountName().then(u => { const el = document.getElementById("p-acct"); if (u && el) { el.textContent = u; document.getElementById("p-user").value = u; } });
   }
-  document.getElementById("p-savekey").onclick = async () => {
-    if (!DB.setPlayerKey(document.getElementById("p-key").value)) return FX.flash("CODE ?", "bad");
-    await DB.loadPlayer(); personalize(DB.friends()); await DB.loadVideos(); await DB.syncDown();
-    localStorage.removeItem("e4k_fighters_synced"); await syncFighters().catch(() => {}); parentScreen();
-  };
+  document.getElementById("p-savekey").onclick = savePlayerCode;
   document.getElementById("p-sync").onclick = async () => { await DB.flush(); const ok = await DB.syncDown(); FX.flash(ok ? "SYNC OK" : "OFFLINE", ok ? "good" : "bad"); parentScreen(); };
   document.getElementById("p-test").onclick = async () => {
     const r = document.getElementById("p-testres"); r.textContent = "Dites « hello »…";
@@ -1561,17 +1575,21 @@ function parentScreen() {
 function loginScreen(mode = "login") {
   current = null;
   const su = mode === "signup";
+  const title = su ? "Créer un compte English Fighter" : "Connexion à English Fighter";
+  document.title = title; document.documentElement.lang = "fr";
   $app.innerHTML = `<div class="screen login">
-    ${logoHtml()}
-    <div class="card login-card"><h2>${su ? "NEW FIGHTER" : "PLAYER LOGIN"}</h2>
+    <div class="card login-card"><h1>${title}</h1>
+      <p>English Fighter propose aux enfants des exercices d'anglais : écoute, lecture et prononciation.</p>
       <form id="l-form" autocomplete="on">
         ${su ? `<label>Prénom du joueur<input id="l-name" autocomplete="given-name" required></label>` : ""}
         <label>Identifiant<input id="l-user" autocomplete="username" autocapitalize="none" spellcheck="false" required pattern="[A-Za-z0-9._\\-]{3,30}"></label>
         <label>Mot de passe<input id="l-pass" type="password" autocomplete="${su ? "new-password" : "current-password"}" required minlength="6"></label>
-        <button class="btn big" type="submit">${su ? "🥊 Créer le compte" : "▶ PRESS START"}</button>
+        <button class="btn big" type="submit">${su ? "Créer le compte" : "Se connecter"}</button>
         <p id="l-err" class="warn"></p>
       </form>
       <p class="hint">${su ? `Déjà un compte ? <a href="#/login">Se connecter</a>` : `Pas encore de compte ? <a href="#/signup">Créer un compte</a>`}</p>
+      ${su ? "" : `<details class="hint"><summary>Mot de passe oublié ?</summary>Sur un appareil où vous êtes encore connecté, ouvrez « Parents », puis « Compte » pour choisir un nouveau mot de passe. Aucun e-mail n'est envoyé.</details>`}
+      <p class="hint">Votre mot de passe sert uniquement à ce compte, commun à English Fighter et English Heroes.</p>
     </div></div>`;
   document.getElementById("l-form").onsubmit = async ev => {
     ev.preventDefault();
@@ -1615,6 +1633,7 @@ function navBar(parts) {
 function route() {
   S.stopSpeaking(); clearInterval(timerInt);
   const parts = location.hash.replace(/^#\/?/, "").split("/").filter(Boolean);
+  document.title = SITE_TITLE; document.documentElement.lang = "en";
   navBar(parts); window.scrollTo(0, 0);
   if (parts[0] === "signup") return loginScreen("signup");
   if (parts[0] === "login" || (!DB.playerKey() && parts[0] !== "parent")) return loginScreen();

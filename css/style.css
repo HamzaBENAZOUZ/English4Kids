@@ -229,7 +229,8 @@ label.inline { display: flex; gap: 8px; align-items: center; }
 /* Écran de connexion */
 .login { display:flex; flex-direction:column; align-items:center; gap:12px; padding-top:6vh; }
 .login-card { width:100%; max-width:420px; }
-.login-card h2 { text-align:center; margin:0 0 10px; }
+.login-card h1 { font-size:1.5rem; line-height:1.2; margin:0 0 8px; }
+.login-card summary { cursor:pointer; }
 .login-card form { display:flex; flex-direction:column; gap:10px; }
 .login-card .btn.big { width:100%; font-size:1.2rem; }
 .login-card .warn { min-height:1.2em; margin:0; }
